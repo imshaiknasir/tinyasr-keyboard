@@ -2,7 +2,7 @@ package ly.anoma.hex
 
 /** The previous LocalSetup page’s controls, grouped onto the hub and its subpages. */
 internal enum class SetupPage(val title: String) {
-    Hub("Hex Local"),
+    Hub("Hex+"),
     Layout("Languages & layout"),
     Typing("Typing & glide"),
     Dictation("Voice dictation"),
@@ -27,7 +27,7 @@ internal object LocalSetupCatalog {
         SetupControl(SetupPage.Typing, "Autocorrect"),
         SetupControl(SetupPage.Typing, "Auto-capitalize"),
         SetupControl(SetupPage.Typing, "Password manager suggestions"),
-        SetupControl(SetupPage.Layout, "Hex key on the left"),
+        SetupControl(SetupPage.Layout, "Hex+ key on the left"),
         SetupControl(SetupPage.Layout, "Local currency on symbols"),
         SetupControl(SetupPage.Hardware, "Hardware keyboard mode"),
         SetupControl(SetupPage.Hardware, "Hardware shortcut"),

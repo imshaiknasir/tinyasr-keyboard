@@ -10,7 +10,7 @@ internal class WordsWritten(val bytes: ByteArray, val terms: Int, val replacemen
 
 
 internal object WordsWriter {
-    const val APP = "Hex for Android"
+    const val APP = "Hex+ for Android"
     const val FILE_NAME = "hex-words.hexwords"
     const val MIME_TYPE = "application/vnd.anomaly.hex-words+json"
 

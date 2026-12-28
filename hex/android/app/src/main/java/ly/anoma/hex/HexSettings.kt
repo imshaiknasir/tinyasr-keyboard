@@ -283,8 +283,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column {
                     Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (page == Page.Home) Image(painterResource(R.drawable.hex_mark), null, Modifier.size(27.dp),
-                            colorFilter = ColorFilter.tint(colorResource(R.color.ink)))
+                        if (page == Page.Home) Image(painterResource(R.drawable.ic_hex_plus), null,
+                            Modifier.size(27.dp).clip(RoundedCornerShape(percent = 23)))
                         else Box(Modifier.size(44.dp).clickable(role = Role.Button) { open(page.parent) },
                             contentAlignment = Alignment.CenterStart) {
                             Image(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(24.dp),

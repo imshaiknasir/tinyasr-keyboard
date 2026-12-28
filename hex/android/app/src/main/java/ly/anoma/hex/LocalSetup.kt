@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -226,7 +227,8 @@ private fun LocalSetupScreen(
                             Icon(painterResource(R.drawable.ic_back), "Back", Modifier.size(22.dp), tint = colors.onSurface)
                         }
                     } else {
-                        Icon(painterResource(R.drawable.hex_mark), null, Modifier.size(24.dp), tint = colors.onSurface)
+                        Image(painterResource(R.drawable.ic_hex_plus), null,
+                            Modifier.size(24.dp).clip(RoundedCornerShape(percent = 23)))
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(page.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
@@ -354,7 +356,7 @@ private fun LayoutPage(resumeTick: Int, typing: TypingPreferences) {
         GroupDivider()
         ValueRow("Key height", "${height.percent}%") { pickHeight = true }
         GroupDivider()
-        ToggleRow("Hex key on the left", "Moves the Hex action key to the left side of the strip.", hexLeft) {
+        ToggleRow("Hex+ key on the left", "Moves the Hex+ action key to the left side of the strip.", hexLeft) {
             hexLeft = it; typing.hexKeyLeft = it
         }
         GroupDivider()
@@ -540,7 +542,7 @@ private fun ToolsPage(resumeTick: Int, typing: TypingPreferences) {
             offer = it; typing.offerCopied = it
         }
         GroupDivider()
-        ToggleRow("Clipboard keys", "Copy, paste and clipboard beside the Hex key.", keys) {
+        ToggleRow("Clipboard keys", "Copy, paste and clipboard beside the Hex+ key.", keys) {
             keys = it; typing.clipboardKeys = it
         }
     }
@@ -635,7 +637,7 @@ private fun WordsPage(resumeTick: Int, importNote: String?, typing: TypingPrefer
 
 @Composable
 private fun PrivacyPage() {
-    NoteCard("Typing, audio, transcripts, clipboard and learning stay on this phone. Hex Local does not use the network.")
+    NoteCard("Typing, audio, transcripts, clipboard and learning stay on this phone. Hex+ does not use the network.")
     Spacer(Modifier.height(12.dp))
     NoteCard("Typing works without microphone access. Only use test text during this preview. The receiving app can read what you enter.")
     Spacer(Modifier.height(12.dp))
@@ -660,15 +662,15 @@ private fun SetupCard(
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surfaceVariant).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Set up Hex Local", fontWeight = FontWeight.SemiBold, color = colors.onSurface, modifier = Modifier.weight(1f))
+            Text("Set up Hex+", fontWeight = FontWeight.SemiBold, color = colors.onSurface, modifier = Modifier.weight(1f))
             Text(step, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         }
         Spacer(Modifier.height(8.dp))
         Text(
             when {
-                !enabled -> "Turn Hex Local on in Android’s keyboard list."
-                !chosen -> "Choose Hex Local as the current keyboard."
-                else -> "Hex Local is the current keyboard. Use the field below to try it."
+                !enabled -> "Turn Hex+ on in Android’s keyboard list."
+                !chosen -> "Choose Hex+ as the current keyboard."
+                else -> "Hex+ is the current keyboard. Use the field below to try it."
             },
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
@@ -826,12 +828,12 @@ private fun PracticeField(value: String, imeBottom: Int, change: (String) -> Uni
     AndroidView(
         modifier = Modifier.fillMaxWidth().padding(14.dp).heightIn(min = 48.dp)
             .bringIntoViewRequester(bringIntoViewRequester)
-            .semantics { contentDescription = "Type here to try Hex Local" },
+            .semantics { contentDescription = "Type here to try Hex+" },
         factory = { context ->
             EditText(context).apply {
                 setSingleLine()
                 imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-                hint = "Type here to try Hex Local"
+                hint = "Type here to try Hex+"
                 setHintTextColor(android.graphics.Color.argb(
                     (hintColor.alpha * 255).toInt(), (hintColor.red * 255).toInt(), (hintColor.green * 255).toInt(), (hintColor.blue * 255).toInt()))
                 setTextColor(android.graphics.Color.argb(

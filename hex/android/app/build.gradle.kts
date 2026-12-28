@@ -1,4 +1,14 @@
+import java.awt.AlphaComposite
+import java.awt.Image
+import java.awt.BasicStroke
+import java.awt.Color
+import java.awt.RenderingHints
+import java.awt.geom.Path2D
+import java.awt.geom.RoundRectangle2D
+import java.awt.image.BufferedImage
 import java.io.File
+import javax.imageio.ImageIO
+import kotlin.math.*
 import java.security.MessageDigest
 
 plugins {
@@ -17,6 +27,85 @@ val prepareDictationSounds by tasks.registering(Sync::class) {
         sets.forEach { set -> sounds.forEach { include("$set/$it.wav") } }
     }
     into(soundAssets.map { it.dir("sounds") })
+}
+
+// Satin steel, sample B. Keep the full adaptive layer opaque and let the launcher mask it.
+abstract class GenerateLauncherBackground : DefaultTask() {
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val file = output.get().file("drawable-nodpi/ic_launcher_background.png").asFile
+        file.parentFile.mkdirs()
+        // The center 72dp of the 108dp layer maps to the original artwork's [0, 1] square.
+        val size = 750
+        fun coordinate(pixel: Int) = (pixel + 0.5) * 1.5 / size - 0.25
+        fun glow(x: Double, width: Double) = exp(-x * x / (2 * width * width))
+        val image = BufferedImage(size, size, BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until size) for (x in 0 until size) {
+            val u = coordinate(x)
+            val v = coordinate(y)
+            val t = (u + v) / 2
+            val k = t + 0.08 * (u - v).pow(2)
+            // Signed distance to the rounded rim used by the selected preview.
+            val a = abs(u - 0.5) - 0.27
+            val b = abs(v - 0.5) - 0.27
+            val d = 0.23 - hypot(max(0.0, a), max(0.0, b)) - min(0.0, max(a, b))
+            val light = 3 + 24 * (1 - t).pow(3) + 54 * glow(k - 0.25, 0.116) + 16 * glow(k - 0.81, 0.095) +
+                100 * glow(d - 0.004, 0.004) * (0.3 + 0.7 * glow(t - 0.22, 0.24)) +
+                26 * glow(d - 0.015, 0.013) * (1 - t)
+            val rgb = ((light * 0.87).toInt() shl 16) or (light.toInt() shl 8) or (light * 1.13).toInt()
+            image.setRGB(x, y, rgb)
+        }
+        check(ImageIO.write(image, "png", file))
+
+        // Flat mipmaps for bitmap consumers only. The adaptive icon retains its system mask.
+        val tile = BufferedImage(500, 500, BufferedImage.TYPE_INT_ARGB)
+        val g = tile.createGraphics()
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g.drawImage(image, -125, -125, null)
+            g.scale(5.0, 5.0)
+            g.color = Color.WHITE
+            g.stroke = BasicStroke(6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+            // A4 geometry in the same 100-unit coordinates as ic_launcher_foreground.xml.
+            g.draw(Path2D.Double().apply {
+                listOf(8, 21, 44, 27, 14, 34, 10).forEachIndexed { i, height ->
+                    val x = 21.5 + i * 9.5
+                    moveTo(x, 43 - height / 2.0)
+                    lineTo(x, 37 + height / 2.0)
+                }
+                moveTo(24.0, 68.0)
+                lineTo(24.0, 74.0)
+                lineTo(76.0, 74.0)
+                lineTo(76.0, 68.0)
+            })
+        } finally {
+            g.dispose()
+        }
+        val sizes = mapOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)
+        for ((density, px) in sizes) {
+            val bitmap = BufferedImage(px, px, BufferedImage.TYPE_INT_ARGB)
+            val canvas = bitmap.createGraphics()
+            try {
+                canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                val side = px.toDouble()
+                val arc = side * 0.46 // 23% corner radius
+                canvas.fill(RoundRectangle2D.Double(0.0, 0.0, side, side, arc, arc))
+                canvas.composite = AlphaComposite.SrcIn
+                canvas.drawImage(tile.getScaledInstance(px, px, Image.SCALE_AREA_AVERAGING), 0, 0, null)
+            } finally {
+                canvas.dispose()
+            }
+            val png = output.get().file("mipmap-$density/ic_launcher.png").asFile
+            png.parentFile.mkdirs()
+            check(ImageIO.write(bitmap, "png", png))
+        }
+        // In-app Hex+ mark: the same satin tile, not the adaptive XML Compose cannot paint.
+        val plus = output.get().file("drawable-nodpi/ic_hex_plus.png").asFile
+        plus.parentFile.mkdirs()
+        output.get().file("mipmap-xxxhdpi/ic_launcher.png").asFile.copyTo(plus, overwrite = true)
+    }
 }
 
 android {
@@ -61,7 +150,13 @@ android {
     }
 }
 
-androidComponents { beforeVariants { it.enable = it.buildType == "debug" } }
+androidComponents {
+    beforeVariants { it.enable = it.buildType == "debug" }
+    onVariants { variant ->
+        val background = tasks.register<GenerateLauncherBackground>("${variant.name}LauncherBackground")
+        variant.sources.res?.addGeneratedSourceDirectory(background, GenerateLauncherBackground::output)
+    }
+}
 kotlin.compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 // Unmodified InterVariable.ttf from rsms/inter v4.1, stored locally for offline builds.
 val verifyInter by tasks.registering {
