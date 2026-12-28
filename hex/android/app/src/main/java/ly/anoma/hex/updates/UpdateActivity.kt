@@ -1,6 +1,7 @@
 package ly.anoma.hex.updates
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -45,6 +46,13 @@ internal class UpdateDownload(app: Application) : AndroidViewModel(app) {
     }
 }
 
+// commit waits for earlier apply writes. Keep the same private stores across Android package replacement.
+internal suspend fun flushPreferencesForUpdate(context: Context): Boolean = withContext(Dispatchers.IO) {
+    listOf("typing", "speech").all { name ->
+        context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().commit()
+    }
+}
+
 /** Opened only by an explicit tap. The system installer owns user consent and replacement. */
 class UpdateActivity : ComponentActivity() {
     private val model by viewModels<UpdateDownload>()
@@ -57,7 +65,15 @@ class UpdateActivity : ComponentActivity() {
             val percent by model.progress.collectAsState()
             val file = model.ready
             var installerError by remember { mutableStateOf(false) }
-            fun install(apk: File) {
+            val scope = rememberCoroutineScope()
+            var saving by remember { mutableStateOf(false) }
+            var saveError by remember { mutableStateOf(false) }
+            suspend fun install(apk: File) {
+                if (saving) return
+                saving = true
+                saveError = !flushPreferencesForUpdate(applicationContext)
+                saving = false
+                if (saveError || isFinishing || isDestroyed) return
                 try {
                     val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
@@ -81,8 +97,13 @@ class UpdateActivity : ComponentActivity() {
                         Spacer(Modifier.height(20.dp))
                         when {
                             file != null -> {
-                                Text(if (installerError) "Couldn’t open the Android installer." else "Update verified")
-                                Button(onClick = { install(file) }) { Text("Install") }
+                                Text(when {
+                                    saveError -> "Couldn’t save your settings. Try again before installing."
+                                    installerError -> "Couldn’t open the Android installer."
+                                    saving -> "Saving your settings…"
+                                    else -> "Update verified. Your settings will be kept."
+                                })
+                                Button(enabled = !saving, onClick = { scope.launch { install(file) } }) { Text("Install") }
                             }
                             model.failed -> {
                                 Text("Couldn’t download or verify the update. Your installed version is unchanged.")

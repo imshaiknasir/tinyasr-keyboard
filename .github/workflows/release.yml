@@ -107,6 +107,13 @@ jobs:
         with:
           name: unsigned-for-distribution
           path: candidate
+      - name: Ensure signing tools are available on the fresh runner
+        if: steps.gate.outputs.publish
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt" ]]; then
+            sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
+            "$sdkmanager" --sdk_root="$ANDROID_HOME" "build-tools;35.0.0"
+          fi
       - name: Sign with the existing 0.2.5 identity
         if: steps.gate.outputs.publish
         env:

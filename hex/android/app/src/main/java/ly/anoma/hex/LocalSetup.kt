@@ -1,7 +1,11 @@
 package ly.anoma.hex
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.text.selection.SelectionContainer
+import ly.anoma.hex.updates.REPOSITORY
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
@@ -352,10 +356,36 @@ private fun HubPage(
         CategoryRow(SetupPage.Privacy.title, "Local typing and speech · app updates", R.drawable.ic_lock) { open(SetupPage.Privacy) }
     }
     Spacer(Modifier.height(20.dp))
+    SectionLabel("Support")
+    SettingsGroup { FeedbackRow() }
+    Spacer(Modifier.height(20.dp))
     SectionLabel("Try the keyboard")
     SettingsGroup {
         PracticeField(practice, imeBottom) { practice = it }
     }
+}
+
+internal const val FEEDBACK_URL = "https://github.com/$REPOSITORY/issues/new"
+
+@Composable
+private fun FeedbackRow() {
+    val context = LocalContext.current
+    var showLink by rememberSaveable { mutableStateOf(false) }
+    CategoryRow("Feedback", "Open a public GitHub issue. You can attach screenshots before submitting.", R.drawable.ic_feedback) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FEEDBACK_URL)))
+        } catch (_: ActivityNotFoundException) {
+            showLink = true
+        } catch (_: SecurityException) {
+            showLink = true
+        }
+    }
+    if (showLink) AlertDialog(
+        onDismissRequest = { showLink = false },
+        title = { Text("Open GitHub in a browser") },
+        text = { SelectionContainer { Text(FEEDBACK_URL) } },
+        confirmButton = { TextButton(onClick = { showLink = false }) { Text("Close") } },
+    )
 }
 
 @Composable
@@ -689,6 +719,8 @@ private fun PrivacyPage() {
     NoteCard("Typing, audio, transcripts, clipboard and learning stay on this phone. Hex+ checks GitHub for updates daily when the keyboard opens and downloads an APK only when you tap Update. GitHub can see your IP address.")
     Spacer(Modifier.height(12.dp))
     NoteCard("Typing works without microphone access. Only use test text during this preview. The receiving app can read what you enter.")
+    Spacer(Modifier.height(12.dp))
+    NoteCard("Your preferences stay on this device through updates. Uninstalling Hex+ or clearing its storage removes them. Feedback opens a blank GitHub issue. Only include information you want to make public.")
     Spacer(Modifier.height(12.dp))
     NoteCard("Detection can mistake Italian for Spanish or miss Portuguese. For reliable language selection, choose a language in the keyboard menu.")
 }
