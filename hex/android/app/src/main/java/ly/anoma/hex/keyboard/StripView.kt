@@ -56,7 +56,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
 
     private var predictionsOnly = true
     private val updatePill = UpdatePill(context)
-    private var progressObserver: Job? = null
+    private var updateObserver: Job? = null
     private val updateKey = FrameLayout(context).apply {
         visibility = GONE
         isFocusable = true
@@ -646,8 +646,14 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        progressObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
-            var active: Boolean? = null
+        updateObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
+            // Observe every check, even when Settings initiated it or the view was recreated.
+            launch {
+                GitHubUpdates.latestRelease.collect {
+                    update()
+                }
+            }
+            var active = false
             GitHubUpdates.session.state.collect { transfer ->
                 updatePill.render(transfer)
                 updateKey.contentDescription = when (transfer) {
@@ -667,8 +673,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     }
 
     override fun onDetachedFromWindow() {
-        progressObserver?.cancel()
-        progressObserver = null
+        updateObserver?.cancel()
+        updateObserver = null
         removeCallbacks(copyExpired)
         cancelGestures()
         reveal?.cancel(); reveal = null; well.clipBounds = null

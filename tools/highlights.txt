@@ -1,4 +1,3 @@
-See typing speed, dictated words and estimated time saved on your dashboard.
-Turn on offline statistics or reset your totals at any time.
-Type with two thumbs on tablets and in landscape, with a spacebar on each side.
-Choose when to split the keyboard in Languages & layout.
+See Update on the open keyboard as soon as a newer release is discovered.
+Checks from Settings now refresh the keyboard too.
+Previously found updates can appear while GitHub is being checked.

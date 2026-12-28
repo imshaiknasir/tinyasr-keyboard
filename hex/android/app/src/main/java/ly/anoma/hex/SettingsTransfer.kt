@@ -125,6 +125,7 @@ internal fun BackupPage(restored: () -> Unit) {
 internal fun UpdatesPage(openHistory: () -> Unit) {
     val context = LocalContext.current
     val updates = GitHubUpdates
+    val latest by updates.latestRelease.collectAsState()
     val transfer by updates.session.state.collectAsState()
     val last = updates.lastAttempt
     val checked = if (last == 0L) "Never" else java.text.DateFormat.getDateTimeInstance(
@@ -135,7 +136,7 @@ internal fun UpdatesPage(openHistory: () -> Unit) {
         updates.available != null -> "Update available"
         else -> "You’re up to date."
     }
-    NoteCard("Installed    ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})\nLatest known    ${updates.latestRelease?.version ?: "Unknown"}\nLast check    $checked\n\n$status")
+    NoteCard("Installed    ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})\nLatest known    ${latest?.version ?: "Unknown"}\nLast check    $checked\n\n$status")
     Spacer(Modifier.height(12.dp))
     SettingsGroup {
         (transfer?.release ?: updates.available)?.let { release ->

@@ -446,7 +446,7 @@ class HexKeyboard : InputMethodService() {
             // collapsed bar in the same field, a word half-typed before Voice only keeps its suggestions.
             engine.configureTyping(keepWord = keepDictation)
             view?.status(capture.phase, idleHint())
-            if (!engine.secure) GitHubUpdates.check(applicationContext) { view?.toolsChanged() }
+            if (!engine.secure) GitHubUpdates.check(applicationContext)
             viewing = true
             watchClipboard()
             // Only Show keyboard (or the lab going off) offers a dictation waiting from the collapsed bar; the voice
@@ -516,7 +516,7 @@ class HexKeyboard : InputMethodService() {
         if (typeChanged) view?.closeMenu(configure = false)
         engine.configureTyping()
         view?.status(capture.phase, idleHint())
-        if (!engine.secure) GitHubUpdates.check(applicationContext) { view?.toolsChanged() }
+        if (!engine.secure) GitHubUpdates.check(applicationContext)
         if (BuildConfig.DIAGNOSTICS) Diagnostics.keyboardShown(this, info.packageName, engine.secure) { view?.notice(it) }
         viewing = true
         watchClipboard()

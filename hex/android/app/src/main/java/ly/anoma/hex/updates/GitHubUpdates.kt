@@ -9,6 +9,8 @@ import java.io.InputStream
 import java.net.URI
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import ly.anoma.hex.BuildConfig
 import org.json.JSONArray
 
@@ -27,44 +29,36 @@ internal object GitHubUpdates {
         private set
     var success by mutableStateOf(false)
         private set
-    var latestRelease by mutableStateOf<Release?>(null)
-        private set
-    val available get() = latestRelease?.takeIf { it.eligible(BuildConfig.VERSION_NAME) }
-    private var refreshStrip: (() -> Unit)? = null
+    // Both Settings and attached IME windows observe cached and freshly discovered releases.
+    private val releases = MutableStateFlow<Release?>(null)
+    val latestRelease = releases.asStateFlow()
+    val available get() = releases.value?.takeIf { it.eligible(BuildConfig.VERSION_NAME) }
 
-    fun check(context: Context, force: Boolean = false, refresh: (() -> Unit)? = null) {
-        if (context.packageName != "ly.anoma.hex.local") return
-        if (checking) {
-            if (refresh != null) refreshStrip = refresh
-            return
-        }
+    fun check(context: Context, force: Boolean = false) {
+        if (context.packageName != "ly.anoma.hex.local" || checking) return
         val now = System.currentTimeMillis()
         if (!force && !checkDue(now, lastAttempt, success)) return
         val app = context.applicationContext
         checking = true
-        refreshStrip = refresh
         scope.launch {
             try {
                 val prefs = withContext(Dispatchers.IO) { app.getSharedPreferences("updates", 0).also { it.all } }
                 lastAttempt = prefs.getLong("last", 0)
                 success = prefs.getBoolean("success", false)
                 val cached = Release(prefs.getString("tag", "").orEmpty(), prefs.getString("digest", "").orEmpty(), prefs.getLong("size", 0))
-                latestRelease = cached.takeIf { it.eligible("0.0.0") }
-                if (!force && (!success || latestRelease != null) && !checkDue(now, lastAttempt, success)) return@launch
+                releases.value = cached.takeIf { it.eligible("0.0.0") }
+                if (!force && (!success || releases.value != null) && !checkDue(now, lastAttempt, success)) return@launch
                 val result = withContext(Dispatchers.IO) { runCatching { requireNotNull(latest()) } }
                 lastAttempt = now
                 success = result.isSuccess
                 val edit = prefs.edit().putLong("last", now).putBoolean("success", success)
                 result.onSuccess {
-                    latestRelease = it
+                    releases.value = it
                     edit.putString("tag", it.tag).putString("digest", it.digest).putLong("size", it.size)
                 }
                 edit.apply()
             } finally {
                 checking = false
-                val callback = refreshStrip
-                refreshStrip = null
-                callback?.invoke()
             }
         }
     }
