@@ -337,6 +337,7 @@ private fun HubPage(
 private fun LayoutPage(resumeTick: Int, typing: TypingPreferences) {
     var layout by remember(resumeTick) { mutableStateOf(typing.layout) }
     var height by remember(resumeTick) { mutableStateOf(typing.height) }
+    var borders by remember(resumeTick) { mutableStateOf(typing.keyBorders) }
     var hexLeft by remember(resumeTick) { mutableStateOf(typing.hexKeyLeft) }
     var currency by remember(resumeTick) { mutableStateOf(typing.localCurrency) }
     var pickLayout by remember { mutableStateOf(false) }
@@ -345,6 +346,11 @@ private fun LayoutPage(resumeTick: Int, typing: TypingPreferences) {
     Spacer(Modifier.height(16.dp))
     SettingsGroup {
         ValueRow("Keyboard layout", layout?.label ?: "Device") { pickLayout = true }
+        GroupDivider()
+        ToggleRow("Key borders", "Turn off to keep rounded backgrounds only on ?123, Space and Enter.", borders) {
+            borders = it
+            typing.keyBorders = it
+        }
         GroupDivider()
         ValueRow("Key height", "${height.percent}%") { pickHeight = true }
         GroupDivider()
