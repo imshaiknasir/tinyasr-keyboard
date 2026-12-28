@@ -347,12 +347,12 @@ private fun LayoutPage(resumeTick: Int, typing: TypingPreferences) {
     SettingsGroup {
         ValueRow("Keyboard layout", layout?.label ?: "Device") { pickLayout = true }
         GroupDivider()
-        ValueRow("Key height", "${height.percent}%") { pickHeight = true }
-        GroupDivider()
-        ToggleRow("Key borders", "Show a background behind each character key.", borders) {
+        ToggleRow("Key borders", "Turn off to keep rounded backgrounds only on ?123, Space and Enter.", borders) {
             borders = it
             typing.keyBorders = it
         }
+        GroupDivider()
+        ValueRow("Key height", "${height.percent}%") { pickHeight = true }
         GroupDivider()
         ToggleRow("Hex key on the left", "Moves the Hex action key to the left side of the strip.", hexLeft) {
             hexLeft = it; typing.hexKeyLeft = it

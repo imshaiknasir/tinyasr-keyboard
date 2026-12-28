@@ -208,7 +208,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         addView(rows, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(bottom, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight + bottomExtra))
         modeKey = caps.cap(context.getString(R.string.keyboard_numbers_label), context.getString(R.string.keyboard_numbers),
-            modifier, 17f, ime.engine::mode)
+            modifier, 17f, KeyRole.Mode, ime.engine::mode)
         modeKey.textEntry = false
 
         modeKey.setOnTouchListener { v, e ->
@@ -235,18 +235,18 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         bottomSlides[comma] = { ime.engine.type(commaText(current)) }
 
         emojiKey = caps.icon(R.drawable.ic_emoji, context.getString(R.string.keyboard_emoji), caps.key,
-            { if (current?.symbols == true) ime.engine.pad(Pad.Symbols) else host.openEmoji() })
+            { if (current?.symbols == true) ime.engine.pad(Pad.Symbols) else host.openEmoji() }, role = KeyRole.Emoji)
         emojiKey.face.addView(TextView(context).apply {
             text = context.getString(R.string.keyboard_pad_label); setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f); useInter(500); setTextColor(ink)
             gravity = Gravity.CENTER; includeFontPadding = false; setLineSpacing(0f, 0.9f); visibility = GONE
         }, FrameLayout.LayoutParams(-1, -1))
         emojiKey.textEntry = false
         typesOnLift(emojiKey, preview = { null }, holds = { emptyList() }, type = { emojiKey.performClick() })
-        spaceKey = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f) {
+        spaceKey = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f, KeyRole.Space) {
             ime.engine.space(spacePoint, if (current?.symbols == false) geometry() else null); spacePoint = null
         }
         spaceKey.sound = AudioManager.FX_KEYPRESS_SPACEBAR
-        spaceKey.label?.setTextColor(quiet)
+        spaceKey.label?.setTextColor(caps.paints.spaceInk)
         // TalkBack's long click is one action, not a hold, so it follows the choice: dictate on and off while Hold space
         // is Dictate (as the Hex key's tap does), and the language list otherwise.
         spaceKey.setOnLongClickListener {
@@ -334,7 +334,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             ordered = { swiftKeyLetters(current) }, flicks = { swiftKeyLetters(current) },
             type = { option -> if (option != null) ime.engine.type(option) else period.performClick() })
         bottomSlides[period] = { ime.engine.type(periodText(current)) }
-        enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f, ime.engine::enter)
+        enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f, KeyRole.Enter, ime.engine::enter)
         enterKey.sound = AudioManager.FX_KEYPRESS_RETURN
         enterKey.textEntry = false
         typesOnLift(enterKey, preview = { null }, holds = { emptyList() }, type = { enterKey.performClick() })
@@ -355,10 +355,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         for (k in markKeys) bottom.add(k, 10f, 0f)
 
         val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
-            modifier, 17f) { host.closeEmoji(); ime.engine.letters() }
+            modifier, 17f, KeyRole.Mode) { host.closeEmoji(); ime.engine.letters() }
         letters.textEntry = false
         typesOnLift(letters, preview = { null }, holds = { emptyList() }, type = { letters.performClick() })
-        val emojiSpace = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f) { ime.engine.space() }
+        val emojiSpace = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f, KeyRole.Space) { ime.engine.space() }
         emojiSpace.sound = AudioManager.FX_KEYPRESS_SPACEBAR
         typesOnLift(emojiSpace, preview = { null }, holds = { emptyList() }, type = { emojiSpace.performClick() })
         emojiBottom.add(letters, 0f, KeyboardMetrics.MODE)
@@ -471,11 +471,11 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                         page.more -> R.string.keyboard_numbers_label
                         else -> R.string.keyboard_page_symbols
                     }),
-                    context.getString(R.string.keyboard_more_symbols), modifier, 15f, ime.engine::moreSymbols).also { key ->
+                    context.getString(R.string.keyboard_more_symbols), modifier, 15f, click = ime.engine::moreSymbols).also { key ->
                     key.textEntry = false
                     typesOnLift(key, preview = { null }, holds = { emptyList() }, type = { key.performClick() })
                 }
-                else caps.icon(shiftIconFor(page), shiftDescription(page), modifier, { ime.engine.shiftDown(); ime.engine.shiftUp() }).also { key ->
+                else caps.icon(shiftIconFor(page), shiftDescription(page), modifier, { ime.engine.shiftDown(); ime.engine.shiftUp() }, role = KeyRole.Shift).also { key ->
                     shiftIcon = key.face.getChildAt(0) as ImageView
 
                     key.setOnTouchListener { v, e ->
@@ -506,7 +506,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                     typeFromKey(text, g, p, aimed = touch != null && !slidTap)
                 }
                 // SwiftKey layout's {&= page has a Tab key, which types a tab.
-                val k = if (tab) caps.cap(context.getString(R.string.keyboard_tab_label), context.getString(R.string.keyboard_tab), modifier, 15f, click)
+                val k = if (tab) caps.cap(context.getString(R.string.keyboard_tab_label), context.getString(R.string.keyboard_tab), modifier, 15f, click = click)
                     else caps.cap(cased(c), cased(c), characterFill, click = click)
                 row.add(k, at, width); at += width
                 if (!symbols) { letters[c] = k; caseKeys.add(c to k) }
@@ -634,12 +634,13 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val label = if (key.word != 0) context.getString(key.word) else key.label
         val k = when (key.action) {
             PadAction.Delete -> return newDeleteKey()
-            PadAction.Space -> caps.icon(R.drawable.ic_space, context.getString(R.string.keyboard_space), fill, { ime.engine.space() })
+            PadAction.Space -> caps.icon(R.drawable.ic_space, context.getString(R.string.keyboard_space), fill, { ime.engine.space() }, role = KeyRole.Space)
                 .also { it.sound = AudioManager.FX_KEYPRESS_SPACEBAR }
-            PadAction.Enter -> (page.enter.label?.let { caps.cap(it, it, fill, 17f, ime.engine::enter) }
+            PadAction.Enter -> (page.enter.label?.let { caps.cap(it, it, fill, 17f, KeyRole.Enter, ime.engine::enter) }
                 ?: caps.icon(actionIcon(page.enter.action), actionLabel(page.enter.action) ?: context.getString(R.string.keyboard_return),
-                    fill, ime.engine::enter)).also { it.sound = AudioManager.FX_KEYPRESS_RETURN; actionColors(it, page, fill) }
-            else -> caps.cap(label, padDescription(key, label), fill, when { key.word != 0 -> 17f; label.length > 1 -> 21f; else -> 26f }) { act(key.action) }
+                    fill, ime.engine::enter, role = KeyRole.Enter)).also { it.sound = AudioManager.FX_KEYPRESS_RETURN; actionColors(it, page, fill) }
+            else -> caps.cap(label, padDescription(key, label), fill, when { key.word != 0 -> 17f; label.length > 1 -> 21f; else -> 26f },
+                if (key.action == PadAction.Letters) KeyRole.Mode else KeyRole.Regular) { act(key.action) }
         }
 
         key.letters?.let { letters ->
@@ -713,7 +714,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     }
 
     /** Delete: a lifted press deletes once; held still it repeats, slid left it selects words to delete. */
-    private fun newDeleteKey(): KeyCap = caps.icon(R.drawable.ic_delete, context.getString(R.string.keyboard_delete), modifier, ime.engine::delete).also { k ->
+    private fun newDeleteKey(): KeyCap = caps.icon(R.drawable.ic_delete, context.getString(R.string.keyboard_delete), modifier, ime.engine::delete, role = KeyRole.Backspace).also { k ->
         k.sound = AudioManager.FX_KEYPRESS_DELETE
         var deletePointer = MotionEvent.INVALID_POINTER_ID
         fun lift(typing: Boolean) {
