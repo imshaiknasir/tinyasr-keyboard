@@ -54,6 +54,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val pill = px(KeyboardMetrics.PILL)
     private val cancelWidth = dp(40)
 
+    // One light tick at activation, including accessibility clicks. Scrolling, cancelled
+    // presses and rebinds stay silent. The mic already has recording transition cues.
+    private fun barTick() = tap(context, ime.feedback.haptics, Tap.Release, ime.feedback.vibrationPercent)
+
     private var predictionsOnly = true
     private val updatePill = UpdatePill(context)
     private var updateObserver: Job? = null
@@ -66,9 +70,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             if (ime.engine.secure) return@setOnClickListener
             host.flushRollover()
             when (val transfer = GitHubUpdates.session.state.value) {
-                is Transfer.Running, is Transfer.Ready ->
+                is Transfer.Running, is Transfer.Ready -> {
+                    barTick()
                     ime.startActivity(Intent(ime, UpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
                 else -> (GitHubUpdates.available ?: transfer?.release)?.let {
+                    barTick()
                     GitHubUpdates.startDownload(context, it)
                 }
             }
@@ -168,7 +175,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             useInter(500); setTextColor(quiet); setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, dp(4), 0)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            setOnClickListener { if (choosing) host.backInMenu() }
+            setOnClickListener { if (choosing) { barTick(); host.backInMenu() } }
         }
         toolsKey.visibility = GONE
         idleRow.addView(toolsKey, LinearLayout.LayoutParams(dp(40), -1))
@@ -180,12 +187,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             includeFontPadding = false; setLineSpacing(0f, 0.85f)
             setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, dp(4), 0); isFocusable = true
-            setOnClickListener { notice?.let { notice = null; update(); it.tap() } }
+            setOnClickListener { notice?.let { barTick(); notice = null; update(); it.tap() } }
         }
         noticeClose.apply {
             isFocusable = true
             addView(icon(R.drawable.ic_cancel), LayoutParams(dp(16), dp(16), Gravity.CENTER))
-            setOnClickListener { notice?.let { notice = null; update(); it.dismiss() } }
+            setOnClickListener { notice?.let { barTick(); notice = null; update(); it.dismiss() } }
         }
         noticeRow.addView(noticeText, LinearLayout.LayoutParams(0, -1, 1f))
         noticeRow.addView(noticeClose, LinearLayout.LayoutParams(dp(40), -1))
@@ -203,7 +210,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                 isFocusable = true
                 val tap = taps[i]
                 // Keep accessibility and keyboard clicks independent of prior touch gestures.
-                setOnClickListener { if (it.isShown && it.isEnabled) tap.tapSuggestionSlot() }
+                setOnClickListener { if (it.isShown && it.isEnabled && tap.tapSuggestionSlot()) barTick() }
                 setOnTouchListener { v, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> v.isPressed = tap.down()
@@ -253,7 +260,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                 setCompoundDrawablesRelativeWithIntrinsicBounds(context.getDrawable(R.drawable.ic_undo)?.mutate()?.apply {
                     setTint(ink); setBounds(0, 0, dp(16), dp(16))
                 }, null, null, null)
-                setOnClickListener { host.flushRollover(); ime.engine.undoDictation() }
+                setOnClickListener { host.flushRollover(); barTick(); ime.engine.undoDictation() }
             }
             addView(undoChip, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30), Gravity.CENTER))
             visibility = GONE
@@ -268,12 +275,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             setCompoundDrawablesRelativeWithIntrinsicBounds(context.getDrawable(R.drawable.ic_clipboard)?.mutate()?.apply {
                 setTint(ink); setBounds(0, 0, dp(16), dp(16))
             }, null, null, null)
-            setOnClickListener { host.flushRollover(); copy?.let { ClipboardHistory.offered(it.copiedAt); copy = null; ime.pasteCopied(it.text); update() } }
+            setOnClickListener { host.flushRollover(); copy?.let { barTick(); ClipboardHistory.offered(it.copiedAt); copy = null; ime.pasteCopied(it.text); update() } }
         }
         copyClose.apply {
             isFocusable = true; contentDescription = context.getString(R.string.keyboard_note_dismiss)
             addView(icon(R.drawable.ic_cancel), LayoutParams(dp(16), dp(16), Gravity.CENTER))
-            setOnClickListener { copy?.let { ClipboardHistory.offered(it.copiedAt); copy = null; update() } }
+            setOnClickListener { copy?.let { barTick(); ClipboardHistory.offered(it.copiedAt); copy = null; update() } }
         }
         copyRow.gravity = Gravity.CENTER_VERTICAL
         copyRow.addView(copyChip, LinearLayout.LayoutParams(0, dp(30), 1f).apply {
@@ -284,7 +291,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         idleRow.addView(copyRow, LinearLayout.LayoutParams(0, -1, 1f))
         menuKey.apply {
             useInter(550); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
-            setOnClickListener { host.flushRollover(); if (choosing) host.closeMenu() else host.openMenu() }
+            setOnClickListener { host.flushRollover(); barTick(); if (choosing) host.closeMenu() else host.openMenu() }
             setPadding(dp(8), 0, dp(8), 0); isFocusable = true; minimumWidth = dp(40)
         }
         idleRow.addView(menuKey, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
@@ -706,7 +713,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         addView(View(context).apply { isDuplicateParentStateEnabled = true; background = pressable(android.graphics.Color.TRANSPARENT) },
             LayoutParams(pill, pill, Gravity.CENTER))
         addView(icon(res), LayoutParams(dp(19), dp(19), Gravity.CENTER))
-        setOnClickListener { host.flushRollover(); action() }
+        setOnClickListener { host.flushRollover(); barTick(); action() }
     }
     private fun icon(res: Int) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(ink) }
     private fun shape(fill: Int, radius: Float) = GradientDrawable().apply { setColor(fill); cornerRadius = radius }
@@ -770,9 +777,10 @@ internal class SuggestionSlot(private val engine: KeyboardEngine, private val fl
     }
 
     /** A held key can change the token and publish new predictions synchronously during flush. */
-    internal fun tapSuggestionSlot() {
-        val before = current() ?: return
+    internal fun tapSuggestionSlot(): Boolean {
+        val before = current() ?: return false
         flushRollover()
-        if (before == current()) offer?.let { engine.pickSuggestion(it.text) }
+        if (before != current()) return false
+        return engine.pickSuggestion(offer?.text ?: return false)
     }
 }

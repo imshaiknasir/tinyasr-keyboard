@@ -121,58 +121,83 @@ internal class TypingModel private constructor(private val data: ByteBuffer, val
     }
     val neverSuggest = NeverSuggest(this, list)
     fun context(spelling: String) = neverSuggest.context(spelling, index(spelling))
-    /** The three likeliest allowed words after `previous`; [fill] tops a short list up with the
-     * commonest words. */
-    fun nextWords(previous: Int, swears: Boolean, fill: Boolean = true): List<String> {
-        if (previous < 0) return completions("", swears, previous).map { text(it) }
-        val best = ArrayList<Int>(4)
-        for (at in int(rows + 4 * previous) until int(rows + 4 * (previous + 1))) {
-            if (neverSuggest.blocks(int(seconds + 4 * at), swears, previous)) continue
-            val cost = u8(bi + at)
-            val i = best.indexOfFirst { u8(bi + it) > cost }
-            if (i >= 0) best.add(i, at) else if (best.size < 3) best.add(at)
-            if (best.size > 3) best.removeAt(3)
-        }
-        val result = best.mapTo(ArrayList()) { text(int(seconds + 4 * it)) }
-        if (fill && result.size < 3) for (i in completions("", swears, previous)) { val w = text(i); if (w !in result) result.add(w); if (result.size == 3) break }
-        return result
+    // Cache only dictionary IDs and the filter mode. Never key this shared model by editor text.
+    private val followers = object : LinkedHashMap<Int, List<String>>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<Int, List<String>>?) = size > 128
     }
-    /** The two likeliest words that complete a 1–3 letter `prefix` after `previous` (a word index, or
-     * -1), by the word pairs with the unigram backoff, at most 8 letters longer (iOS
-     * TypingDecoderModel.completions(of:after:), #2125). Walks only the prefix's range and the previous
-     * word's pair row, which share their sort order. */
+
+    @Synchronized fun nextWords(previous: Int, swears: Boolean, fill: Boolean = true): List<String> {
+        if (previous < 0) return completions("", swears, previous).map { text(it) }
+        val best = followers.getOrPut(if (swears) previous else previous.inv()) {
+            val top = TopWords()
+            val context = neverSuggest.restrictedContext(previous)
+            for (at in int(rows + 4 * previous) until int(rows + 4 * (previous + 1))) {
+                val word = int(seconds + 4 * at)
+                val rank = u8(bi + at) * 256 + frequencyCost(word)
+                if (word != previous && top.accepts(rank) && !neverSuggest.blocks(word, swears, context))
+                    top.offer(word, rank)
+            }
+            top.ids().map { text(it) }
+        }
+        if (!fill || best.size == 3) return best
+        return (best + completions("", swears, previous).map { text(it) }).distinct().take(3)
+    }
+
+    private class TopWords {
+        private val words = IntArray(3) { -1 }
+        private val ranks = IntArray(3) { Int.MAX_VALUE }
+        fun accepts(rank: Int) = rank <= ranks.last()
+        fun offer(word: Int, rank: Int) {
+            var i = 0
+            while (i < 3 && (ranks[i] < rank || (ranks[i] == rank && words[i] < word))) i++
+            if (i == 3) return
+            // A pair can only improve the score of an existing unigram candidate.
+            val old = words.indexOf(word)
+            if (old in 0 until i) return
+            for (j in (if (old < 0) 2 else old) downTo i + 1) {
+                words[j] = words[j - 1]
+                ranks[j] = ranks[j - 1]
+            }
+            words[i] = word
+            ranks[i] = rank
+        }
+        fun ids() = words.indexOf(-1).let { if (it < 0) words else words.copyOf(it) }
+    }
+
+    /** A pair can only lower a word's cost. Thus the best three unigrams plus the
+     * matching portion of one sorted pair row contain the exact best three completions. */
     fun completionsAfter(prefix: String, previous: Int, swears: Boolean): IntArray {
-        if (prefix.length !in 1..3) return IntArray(0)
+        if (prefix.isEmpty()) return IntArray(0)
         val r = range(prefix)
         if (r == 0L) return IntArray(0)
-        val lo = (r ushr 32).toInt(); val hi = r.toInt()
-        var link = 0; var end = 0
-        if (previous >= 0) {
-            link = int(rows + 4 * previous); end = int(rows + 4 * (previous + 1))
-            var upper = end
-            while (link < upper) {
-                val mid = (link + upper) ushr 1
-                if (int(seconds + 4 * mid) < lo) link = mid + 1 else upper = mid
-            }
-        }
+        val lo = (r ushr 32).toInt()
+        val hi = r.toInt()
         val context = neverSuggest.restrictedContext(previous)
-        val best = IntArray(2) { -1 }; val ranks = IntArray(2) { Int.MAX_VALUE }
-        var next = if (link < end) int(seconds + 4 * link) else hi
-        for (i in lo until hi) {
-            val unigram = u8(uni + i)
-            var cost = unigram + 7 // 0.92 nats of unigram backoff, in eighths of a nat.
-            if (i == next) {
-                cost = minOf(cost, u8(bi + link))
-                link++
-                next = if (link < end) int(seconds + 4 * link) else hi
-            }
-            val rank = cost * 256 + unigram
-            if (length(i) <= prefix.length || length(i) > prefix.length + 8 || rank >= ranks[1]) continue
-            if (neverSuggest.blocks(i, swears, context)) continue
-            if (rank < ranks[0]) { best[1] = best[0]; ranks[1] = ranks[0]; best[0] = i; ranks[0] = rank }
-            else { best[1] = i; ranks[1] = rank }
+        val base = cached(Prefix(r, swears, context, prefix.length))
+        if (previous < 0 || base.isEmpty()) return base
+        var at = int(rows + 4 * previous)
+        val end = int(rows + 4 * (previous + 1))
+        var upper = end
+        while (at < upper) {
+            val mid = (at + upper) ushr 1
+            if (int(seconds + 4 * mid) < lo) at = mid + 1 else upper = mid
         }
-        return best.filter { it >= 0 }.toIntArray()
+        if (at == end || int(seconds + 4 * at) >= hi) return base
+        val top = TopWords()
+        for (word in base) {
+            val f = frequencyCost(word)
+            top.offer(word, (f + 7) * 256 + f)
+        }
+        while (at < end) {
+            val word = int(seconds + 4 * at)
+            if (word >= hi) break
+            val cost = u8(bi + at++)
+            val f = frequencyCost(word)
+            val rank = cost * 256 + f
+            if (cost < f + 7 && top.accepts(rank) && length(word) > prefix.length &&
+                !neverSuggest.blocks(word, swears, context)) top.offer(word, rank)
+        }
+        return top.ids()
     }
     // exp(-cost) for each stored unigram cost byte (cost = byte / 8 nats).
     private val frequency = DoubleArray(256) { kotlin.math.exp(-it / 8.0) }
@@ -253,29 +278,21 @@ internal class TypingModel private constructor(private val data: ByteBuffer, val
         return if (r != 0L && length(a) == word.length) a else -1
     }
     // Common prefixes get reused on consecutive words. No corpus-sized heap trie.
-    private data class Prefix(val text: String, val swears: Boolean, val context: Int)
-    private val prefixCache = object : LinkedHashMap<Prefix, IntArray>(96, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<Prefix, IntArray>?) = size > 96
+    private data class Prefix(val range: Long, val swears: Boolean, val context: Int, val excludeLength: Int)
+    private val prefixCache = object : LinkedHashMap<Prefix, IntArray>(192, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<Prefix, IntArray>?) = size > 192
     }
-    @Synchronized fun completions(prefix: String, swears: Boolean, previous: Int): IntArray {
-        val key = Prefix(prefix, swears, neverSuggest.restrictedContext(previous))
-        return prefixCache.getOrPut(key) { rankCompletions(key) }
-    }
-    private fun rankCompletions(key: Prefix): IntArray {
-        val r = range(key.text)
-        val best = IntArray(3) { -1 }
-        for (word in (r ushr 32).toInt() until r.toInt()) {
-            if (neverSuggest.blocks(word, key.swears, key.context)) continue
+    fun completions(prefix: String, swears: Boolean, previous: Int) =
+        cached(Prefix(range(prefix), swears, neverSuggest.restrictedContext(previous), -1))
+
+    @Synchronized private fun cached(key: Prefix): IntArray = prefixCache.getOrPut(key) {
+        val top = TopWords()
+        for (word in (key.range ushr 32).toInt() until key.range.toInt()) {
             val f = frequencyCost(word)
-            for (i in best.indices) {
-                if (best[i] == -1 || f < frequencyCost(best[i])) {
-                    for (j in best.lastIndex downTo i+1) best[j] = best[j-1]
-                    best[i] = word; break
-                }
-            }
+            if (top.accepts(f) && length(word) != key.excludeLength &&
+                !neverSuggest.blocks(word, key.swears, key.context)) top.offer(word, f)
         }
-        val count = best.indexOf(-1)
-        return if (count < 0) best else best.copyOf(count)
+        top.ids()
     }
     companion object {
         private const val UNCOUNTED = 256

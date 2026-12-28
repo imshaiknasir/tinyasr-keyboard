@@ -30,7 +30,7 @@ class SwipeStripTapTest {
         assertEquals("Help", h.strip.slots.getOrNull(0)?.text)
         assertEquals("Hello", h.strip.slots.getOrNull(1)?.text)
         assertEquals("Held", h.strip.slots.getOrNull(2)?.text)
-        for (i in 0..2) h.tapSlot(i)
+        for (i in 0..2) assertFalse(h.tapSlot(i))
         assertEquals("", h.field.text.toString())
         assertTrue(h.engine.swiping)
         assertEquals("Hello", h.strip.slots.getOrNull(1)?.text)
@@ -314,7 +314,7 @@ class SwipeStripTapTest {
         assertEquals("Hello ", h.field.text.toString())
         val next = h.strip.slots.mapNotNull { it?.text }.firstOrNull()
         assertNotNull(next)
-        h.tapSlot(h.strip.slots.indexOfFirst { it?.text == next })
+        assertTrue(h.tapSlot(h.strip.slots.indexOfFirst { it?.text == next }))
         assertTrue(h.field.text.toString().startsWith("Hello "))
         assertTrue(h.field.text.toString().length > "Hello ".length)
     }

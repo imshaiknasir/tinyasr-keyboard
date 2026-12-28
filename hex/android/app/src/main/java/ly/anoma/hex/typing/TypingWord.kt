@@ -46,6 +46,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
     var token = ""
         private set
     private var previous = -1
+    private var continuations = emptyList<String>()
     private var literalOnly = false
     private val taps = ArrayList<SpatialDecoder.Tap>()
     // The same taps read on the drawn keys. Labs › Keyboard › Adaptive touch reads [taps] on your own centres once it
@@ -116,6 +117,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         this.before = before
         previousText = previousWord(before).takeIf { it.isNotEmpty() }
         previous = model.context(previousText.orEmpty())
+        continuations = Conversation.candidates(model.language, before, previousText.orEmpty())
         sentenceStart = startsSentence(before)
         finished = null
         if (before.isEmpty()) return
@@ -140,9 +142,27 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
                 val finished = currentToken(text.dropLast(1)) ?: return emptyList()
                 val previous = lookup(finished.lowercase())
                 val index = model.context(previous)
-                val next = if (index >= 0) model.nextWords(index, suggestSwearWords, fill = false) else emptyList()
-                (next + commonWords[model.language].orEmpty()).filter {
-                    it.lowercase() != previous && !model.neverSuggest.blocks(it.lowercase(), suggestSwearWords, index)
+                val next = model.nextWords(index, suggestSwearWords)
+                val cues = Conversation.candidates(model.language, text, previous)
+                // Avoid immediate echoes such as "can you can" in the model and fallback lists.
+                val priorEnd = text.length - finished.length - 2
+                fun repeats(word: String): Boolean {
+                    val start = priorEnd - word.length
+                    return start >= 0 && text[priorEnd] == ' ' && (start == 0 || text[start - 1].isWhitespace()) &&
+                        text.regionMatches(start, word, 0, word.length, ignoreCase = true)
+                }
+                buildList(3) {
+                    fun offer(word: String) {
+                        val lower = word.lowercase()
+                        if (lower != previous && !model.neverSuggest.blocks(lower, suggestSwearWords, index) &&
+                            none { it.equals(word, ignoreCase = true) }) add(word)
+                    }
+                    for (cue in cues) offer(cue)
+                    for (word in next) if (size < 3 && !repeats(word)) offer(word)
+                    if (size < 3) for (word in commonWords[model.language].orEmpty()) {
+                        if (!repeats(word)) offer(word)
+                        if (size == 3) break
+                    }
                 }
             }
         }.orEmpty()
@@ -256,18 +276,29 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         // likelier what you mean than a reading's runner-up ("zor" offers "Zorbex" beside the fix "or").
         val personalCompletions = decoder.personal?.completions(lookup(token)).orEmpty()
         if (token.length >= 2) personalCompletions.firstOrNull()?.let { add(yours(it)) }
-        val short = if (!standIn && token.length <= 3) model.completionsAfter(lower, previous, suggestSwearWords).map { shown(model.text(it)) } else emptyList()
-        if (fix == null) short.firstOrNull { s -> pool.none { it.equals(s, ignoreCase = true) } }?.let(::add)
+        if (!standIn && pool.size < size) for (cue in continuations) {
+            if (cue.length > lower.length && cue.startsWith(lower)) {
+                add(shown(cue))
+                break
+            }
+        }
+        val completions = if (!standIn && pool.size < size)
+            model.completionsAfter(lower, previous, suggestSwearWords) else null
+        var cursor = 0
+        fun complete(limit: Int) {
+            if (completions == null) return
+            while (cursor < completions.size && pool.size < limit) add(shown(model.text(completions[cursor++])))
+        }
+        if (fix == null) complete(minOf(size, pool.size + 1))
         val readings = nearWords && !standIn && spatial && token.length >= 2 && !protected()
         fun reading(text: String) = if (decoder.personal?.owns(text) == true) yours(text) else shown(text)
         // A reading of a token typed with no apostrophe gets no wrong truncation ("unaltro" never offers "un'altro").
         fun read() { for (r in decision().readings) if ('\'' in lower || !truncated(r.text)) add(reading(r.text)) }
-        if (readings && token.length >= 3) read()
-        for (s in short) add(s)
+        if (readings && pool.size < size && token.length >= 3) read()
+        complete(size)
         // Your own words before the rest of the dictionary's (iOS lists UILexicon terms with them).
         for (w in personalCompletions) add(yours(w))
-        if (!standIn) for (w in model.completions(lower, suggestSwearWords, previous)) add(shown(model.text(w)))
-        if (readings && token.length < 3) read()
+        if (readings && pool.size < size && token.length < 3) read()
         if (pool.isEmpty()) return listOf(typed)
         val first = if (fix != null) Suggestion(fix, Suggestion.Kind.Fix) else Suggestion(pool[0], Suggestion.Kind.Word)
         val words = listOf(first) + pool.drop(1).map { Suggestion(it, Suggestion.Kind.Word) }

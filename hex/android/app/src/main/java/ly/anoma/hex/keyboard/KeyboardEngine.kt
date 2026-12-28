@@ -878,18 +878,18 @@ internal class KeyboardEngine(
      * where the strip offers next words ([showPredictions]: nothing letter-like after the cursor, so never
      * inside a word); and a word being typed with a letter after the cursor (Gmail's Smart Compose text)
      * goes in with its space before that text rather than a tap that does nothing. */
-    fun pickSuggestion(text: String) {
-        if (swiping) return
-        val w = word ?: return
-        if (pickSwiped(text)) return
+    fun pickSuggestion(text: String): Boolean {
+        if (swiping) return false
+        val w = word ?: return false
+        if (pickSwiped(text)) return true
         edited()
-        if (secure || (symbols && w.token.isEmpty())) return
+        if (secure || (symbols && w.token.isEmpty())) return false
         val old = w.token
         val b = before()
-        if (old.isNotEmpty() && !wordBeforeCursorMatches(w, b)) { resetTyping(); showStrip(emptyList()); return }
+        if (old.isNotEmpty() && !wordBeforeCursorMatches(w, b)) { resetTyping(); showStrip(emptyList()); return false }
         val lead = old.isEmpty() && canEndWord() && !w.startsWord(b) && TypingWord.endsBareWord(b)
         // A next word goes in only where the strip offers next words: never before a letter, as inside a word.
-        if (old.isEmpty() && (!canEndWord() || (!lead && !w.startsWord(b)))) return
+        if (old.isEmpty() && (!canEndWord() || (!lead && !w.startsWord(b)))) return false
         val holds = SpaceRules.separates(afterOnce())
         clearSpaces()
         val committed = smartWord(text)
@@ -911,7 +911,9 @@ internal class KeyboardEngine(
             if (holds) heldAnchor = after else pickedAnchor = after
             showPredictions(after)
             inputDone()
+            return true
         }
+        return false
     }
 
     private fun sameSpelling(a: String, b: String) = a.replace('\u2019', '\'') == b.replace('\u2019', '\'')
