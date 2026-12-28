@@ -57,7 +57,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         haptics = { ime.feedback.haptics }, clickPercent = { ime.feedback.clickPercent },
         vibrationPercent = { ime.feedback.vibrationPercent })
     private val ink = caps.ink
-    private val characterFill = if (host.keyBorders) caps.key else Color.TRANSPARENT
+    private val characterFill = caps.paints.character
     private val modifier = caps.modifier
     private val quiet = caps.paints.quiet
     private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -223,7 +223,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             }
             true
         }
-        comma = caps.cap(",", context.getString(R.string.keyboard_comma), modifier) { ime.engine.type(commaText(current)) }
+        comma = caps.cap(",", context.getString(R.string.keyboard_comma), caps.paints.punctuation) { ime.engine.type(commaText(current)) }
         // On the =< page the key is <, which that page's rows have no room for, so it keeps the holds the <
         // key had there. Elsewhere it is the field's mark or a comma, a plain key as before: the long click
         // is attached only while that page shows (showPage).
@@ -321,7 +321,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             }
             true
         }
-        period = caps.cap(".", context.getString(R.string.keyboard_period), modifier) { ime.engine.type(periodText(current)) }
+        period = caps.cap(".", context.getString(R.string.keyboard_period), caps.paints.punctuation) { ime.engine.type(periodText(current)) }
 
         period.setOnLongClickListener {
             host.openAccents(periodHolds(current).flatten(), it); true
@@ -334,11 +334,6 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             ordered = { swiftKeyLetters(current) }, flicks = { swiftKeyLetters(current) },
             type = { option -> if (option != null) ime.engine.type(option) else period.performClick() })
         bottomSlides[period] = { ime.engine.type(periodText(current)) }
-        // These two character keys normally use the modifier colour.
-        if (!host.keyBorders) {
-            comma.fill(characterFill)
-            period.fill(characterFill)
-        }
         enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f, ime.engine::enter)
         enterKey.sound = AudioManager.FX_KEYPRESS_RETURN
         enterKey.textEntry = false

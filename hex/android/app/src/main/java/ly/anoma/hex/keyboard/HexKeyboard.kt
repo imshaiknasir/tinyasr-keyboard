@@ -351,6 +351,7 @@ class HexKeyboard : InputMethodService() {
         matchNavigationBar()
         // A keyboard attached or folded away, or Android's "Show on-screen keyboard" changed: the strip or the keys.
         if (view != null && compactShown != hardwareStrip()) rebuildView()
+        else recolor()
     }
 
     /** The strip and the keys swapped while the same field stays open ([KeyboardView] built again at once). */
@@ -452,16 +453,9 @@ class HexKeyboard : InputMethodService() {
         currentSubtype = newSubtype
         modeChanged(newSubtype)
     }
-    /** Labs › Keyboard › Key colors changed (tried in Hex's own settings, the keyboard may be showing): the keys are
-     * built again in the new colours, at once unless a dictation is running; then the next showing has them. */
+    /** Apply border, theme and system palette changes now, or on the next showing after dictation. */
     private fun recolor() {
-        val old = view ?: return
-        if (old.matchesAppearance() || capture.phase != SpeechPhase.Idle) return
-        old.cancelGestures(); old.reset()
-        setInputView(inputView())
-        if (!isInputViewShown) return
-        engine.configureTyping(keepWord = true); view?.status(capture.phase, idleHint())
-        viewing = true; watchClipboard()
+        if (view?.matchesAppearance() == false && capture.phase == SpeechPhase.Idle) rebuildView()
     }
 
     /** The field's type as Hex last started in it: an app can change it in place (restarting the same box). */
