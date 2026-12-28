@@ -1,6 +1,10 @@
 # TinyASR Keyboard
 
-Offline Android keyboard based on [Hex](https://github.com/anomalyco/hex/tree/a73c78f559e788c0e940a0acf1eeae098e802ae6). ARM64, Android 12+, debug only. Dictate in English, Spanish, Italian or Portuguese. Manual selection is recommended.
+Android keyboard with offline typing and dictation based on [Hex](https://github.com/anomalyco/hex/tree/a73c78f559e788c0e940a0acf1eeae098e802ae6). ARM64, Android 12+, debug only. Dictate in English, Spanish, Italian or Portuguese. Manual selection is recommended.
+
+Hex+ checks public GitHub Releases on keyboard use outside password fields, at most daily after success or hourly after failure. Only the updater uses the network. GitHub sees the IP address. Tap **Update** opposite the microphone to download, then confirm in Android. Android may first ask to allow installs from Hex+. Existing 0.2.4 users must install the first updater build manually.
+
+Publish an ARM64 `app-debug.apk` with the same package and signing certificate, a higher versionCode and a higher three-part versionName. Tag it `vX.Y.Z` or `vX.Y.Z-debug-<7–40 lowercase hex digits>`. The updater checks the newest 20 published releases including prereleases and requires GitHub’s SHA-256 digest. This is for direct distribution only.
 
 **A clone alone cannot build.** Use Python 3.9+, JDK 17, [Gradle 8.11.1](https://gradle.org/releases/) on PATH, cached dependencies, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018 and CMake 3.22.1. Set `ANDROID_HOME`. No wrapper or automatic downloads.
 

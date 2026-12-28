@@ -349,7 +349,7 @@ private fun HubPage(
         GroupDivider()
         CategoryRow(SetupPage.Words.title, onOff(learn, "Remember spellings"), R.drawable.ic_copy) { open(SetupPage.Words) }
         GroupDivider()
-        CategoryRow(SetupPage.Privacy.title, "On this device · no network", R.drawable.ic_lock) { open(SetupPage.Privacy) }
+        CategoryRow(SetupPage.Privacy.title, "Local typing and speech · app updates", R.drawable.ic_lock) { open(SetupPage.Privacy) }
     }
     Spacer(Modifier.height(20.dp))
     SectionLabel("Try the keyboard")
@@ -686,7 +686,7 @@ private fun WordsPage(resumeTick: Int, importNote: String?, typing: TypingPrefer
 
 @Composable
 private fun PrivacyPage() {
-    NoteCard("Typing, audio, transcripts, clipboard and learning stay on this phone. Hex+ does not use the network.")
+    NoteCard("Typing, audio, transcripts, clipboard and learning stay on this phone. Hex+ checks GitHub for updates daily when the keyboard opens and downloads an APK only when you tap Update. GitHub can see your IP address.")
     Spacer(Modifier.height(12.dp))
     NoteCard("Typing works without microphone access. Only use test text during this preview. The receiving app can read what you enter.")
     Spacer(Modifier.height(12.dp))

@@ -118,7 +118,11 @@ class MeterSignalTest {
         assertTrue(File("src/main/java/ly/anoma/hex/keyboard/WaveMeter.kt").readText()
             .contains("Not a voice-activity detector"))
         assertTrue(File("src/main/AndroidManifest.xml").readText().contains("tools:node=\"remove\""))
-        assertFalse(File("src/main/AndroidManifest.xml").readText().contains("android.permission.INTERNET\" />"))
+        for (source in listOf(capture, tiny, jni, scope)) {
+            assertFalse(source.contains("GitHubUpdates"))
+            assertFalse(source.contains("openConnection("))
+            assertFalse(source.contains("java.net."))
+        }
         assertFalse(File("src/main/java/ly/anoma/hex/keyboard/VoiceBarViewSequence.kt").exists())
         assertFalse(File("src/main/java").walkTopDown().any { it.name.contains("Sequence") && it.extension == "kt" })
     }
