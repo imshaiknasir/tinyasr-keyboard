@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +60,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -214,6 +216,7 @@ private fun LocalSetupScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    val bodyScroll = rememberSetupBodyScroll(page)
     Surface(Modifier.fillMaxSize(), color = colors.background) {
         Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight().padding(horizontal = 20.dp)) {
@@ -231,7 +234,7 @@ private fun LocalSetupScreen(
                     Spacer(Modifier.weight(1f))
                     if (page == SetupPage.Hub) OfflineBadge()
                 }
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll).padding(bottom = 28.dp)) {
                     when (page) {
                         SetupPage.Hub -> HubPage(
                             resumeTick, typing, asrReady, keyboardEnabled, keyboardChosen, micGranted, imeBottom, open,
@@ -253,6 +256,17 @@ private fun LocalSetupScreen(
         }
     }
 }
+
+/** One saveable body scroll per settings page, so a new subpage starts at the top and Back restores the hub. */
+@Composable
+private fun rememberSetupBodyScroll(page: SetupPage): ScrollState {
+    val scrolls = SetupPage.entries.associateWith { entry ->
+        rememberSaveable(saver = ScrollState.Saver, key = setupBodyScrollKey(entry)) { ScrollState(0) }
+    }
+    return scrolls.getValue(page)
+}
+
+internal fun setupBodyScrollKey(page: SetupPage) = "setup-body-scroll-${page.name}"
 
 @Composable
 private fun HubPage(
