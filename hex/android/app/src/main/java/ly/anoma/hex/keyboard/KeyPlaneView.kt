@@ -292,7 +292,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                         if (!spaceGesture.still) removeCallbacks(holdSpace)
                         // After a hold the trackpad starts at the first whole character, not on a drift under one.
                         if (characters != null && !searching && (characters != 0 || cursorSlide != null)) {
-                            val moved = (cursorSlide ?: ime.engine.cursorSlide().also { cursorSlide = it }).moveTo(characters)
+                            val moved = (cursorSlide ?: ime.engine.cursorSlide().also { cursorSlide = it }).moveTo(characters, spaceGesture.selecting)
                             if (moved) slideTick()
                         }
                     }

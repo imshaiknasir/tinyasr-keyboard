@@ -29,10 +29,10 @@ class ReleaseTest {
 
     @Test fun throttleChecksAcrossKeyboardSessions() {
         assertTrue(checkDue(100, 0, false))
-        assertFalse(checkDue(86_400_000, 1, true))
-        assertTrue(checkDue(86_400_001, 1, true))
-        assertFalse(checkDue(3_600_000, 1, false))
-        assertTrue(checkDue(3_600_001, 1, false))
+        assertFalse(checkDue(3_600_000, 1, true))
+        assertTrue(checkDue(3_600_001, 1, true))
+        assertFalse(checkDue(900_000, 1, false))
+        assertTrue(checkDue(900_001, 1, false))
         assertTrue(checkDue(10, 100, true))
     }
 

@@ -62,7 +62,12 @@ def package(folder, sha, version):
                                     + str(int(version.split('.')[-1]) - 5).encode() + b' in the environment. The build uses the builder')
             info.filename = info.filename.replace(BASE[:8], sha[:8])
             dest.writestr(info, data, compress_type=ZIP_DEFLATED)
+    with ZipFile(out / APK) as apk:
+        highlights = apk.read('assets/history.txt').decode().split('\n\n')[0]
+    bullets = '\n'.join('- ' + line for line in highlights.splitlines())
     (out / 'notes.md').write_text(f"""Hex+ {version} • Android 12+ ARM64 • debug prerelease
+
+{bullets}
 
 Install **app-debug.apk** or tap **Update** in Hex+ 0.2.5 or newer. Android asks for confirmation. Typing and speech stay local. Update checks contact GitHub.
 

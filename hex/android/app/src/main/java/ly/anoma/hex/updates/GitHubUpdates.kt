@@ -1,6 +1,7 @@
 package ly.anoma.hex.updates
 
 import android.content.Context
+import androidx.compose.runtime.*
 import android.content.pm.PackageManager
 import android.content.pm.PackageInfo
 import java.io.File
@@ -14,37 +15,50 @@ import org.json.JSONArray
 /** Only public release coordinates cross this boundary. No editor or device identifiers. */
 internal object GitHubUpdates {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var checking = false
-    private var nextCheck = 0L
-    var available: Release? = null
+    var checking by mutableStateOf(false)
         private set
+    var lastAttempt by mutableStateOf(0L)
+        private set
+    var success by mutableStateOf(false)
+        private set
+    var latestRelease by mutableStateOf<Release?>(null)
+        private set
+    val available get() = latestRelease?.takeIf { it.eligible(BuildConfig.VERSION_NAME) }
+    private var refreshStrip: (() -> Unit)? = null
 
-    fun check(context: Context, refresh: () -> Unit) {
-        val app = context.applicationContext
+    fun check(context: Context, force: Boolean = false, refresh: (() -> Unit)? = null) {
+        if (context.packageName != "ly.anoma.hex.local") return
+        if (checking) {
+            if (refresh != null) refreshStrip = refresh
+            return
+        }
         val now = System.currentTimeMillis()
-        if (checking || nextCheck - now in 1..86_400_000L) return
+        if (!force && !checkDue(now, lastAttempt, success)) return
+        val app = context.applicationContext
         checking = true
+        refreshStrip = refresh
         scope.launch {
             try {
                 val prefs = withContext(Dispatchers.IO) { app.getSharedPreferences("updates", 0).also { it.all } }
-                val last = prefs.getLong("last", 0)
-                val success = prefs.getBoolean("success", false)
-                val cached = Release(prefs.getString("tag", "")!!, prefs.getString("digest", "")!!, prefs.getLong("size", 0))
-                available = cached.takeIf { now - last in 0..86_400_000L && it.eligible(BuildConfig.VERSION_NAME) }
-                refresh()
-                if (!checkDue(now, last, success)) {
-                    nextCheck = last + if (success) 86_400_000L else 3_600_000L
-                    return@launch
+                lastAttempt = prefs.getLong("last", 0)
+                success = prefs.getBoolean("success", false)
+                val cached = Release(prefs.getString("tag", "").orEmpty(), prefs.getString("digest", "").orEmpty(), prefs.getLong("size", 0))
+                latestRelease = cached.takeIf { it.eligible("0.0.0") }
+                if (!force && (!success || latestRelease != null) && !checkDue(now, lastAttempt, success)) return@launch
+                val result = withContext(Dispatchers.IO) { runCatching { requireNotNull(latest()) } }
+                lastAttempt = now
+                success = result.isSuccess
+                val edit = prefs.edit().putLong("last", now).putBoolean("success", success)
+                result.onSuccess {
+                    latestRelease = it
+                    edit.putString("tag", it.tag).putString("digest", it.digest).putLong("size", it.size)
                 }
-                val result = withContext(Dispatchers.IO) { runCatching { latest() } }
-                available = result.getOrNull()
-                nextCheck = now + if (result.isSuccess) 86_400_000L else 3_600_000L
-                prefs.edit().putLong("last", now).putBoolean("success", result.isSuccess)
-                    .putString("tag", available?.tag).putString("digest", available?.digest)
-                    .putLong("size", available?.size ?: 0L).apply()
-                refresh()
+                edit.apply()
             } finally {
                 checking = false
+                val callback = refreshStrip
+                refreshStrip = null
+                callback?.invoke()
             }
         }
     }
@@ -61,7 +75,7 @@ internal object GitHubUpdates {
             }
             JSONArray(bytes.toString("UTF-8"))
         }
-        return selectRelease(releases, BuildConfig.VERSION_NAME)
+        return selectRelease(releases, "0.0.0")
     }
 
     internal fun selectRelease(releases: JSONArray, installed: String): Release? {

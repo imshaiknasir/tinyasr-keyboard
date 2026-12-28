@@ -2,9 +2,11 @@
 
 Android keyboard with offline typing and dictation based on [Hex](https://github.com/anomalyco/hex/tree/a73c78f559e788c0e940a0acf1eeae098e802ae6). ARM64, Android 12+, debug only. Dictate in English, Spanish, Italian or Portuguese. Manual selection is recommended.
 
-Hex+ checks public GitHub Releases on keyboard use outside password fields, at most daily after success or hourly after failure. Only the updater uses the network. GitHub sees the IP address. Tap **Update** opposite the microphone to download, then confirm in Android. Android may first ask to allow installs from Hex+. Existing 0.2.4 users must install the first updater build manually.
+Hex+ checks public GitHub Releases when opening Settings or using the keyboard outside password fields, hourly after success or every 15 minutes after failure. Settings → App updates can check immediately. Only the updater uses the network. GitHub sees the IP address. Tap **Update** opposite the microphone to download, then confirm in Android. Android may first ask to allow installs from Hex+. Existing 0.2.4 users must install the first updater build manually.
 
-[Release automation](.github/workflows/release.yml) tests and builds on pushes to main. The latest successful main commit publishes a debug prerelease with the same signing certificate, `app-debug.apk` and matching detector source. Keep the 0.2.5 release assets available. The updater checks the newest 20 published releases including prereleases. Direct distribution only.
+[Release automation](.github/workflows/release.yml) tests and builds on pushes to main. The latest successful main commit publishes a debug prerelease with the same signing certificate, `app-debug.apk` and matching detector source. Update the three or four lines in `tools/highlights.txt` for each release. Actions bundles up to ten entries for offline reading. Keep the 0.2.5 release assets available. The updater checks the newest 20 published releases including prereleases. Direct distribution only.
+
+Settings → Backup & restore accepts a local JSON object up to 32 KiB. Export a template or import a subset like `{"theme":"dark","swipe":true}`. Keep private text and privacy choices on the original device.
 
 Set Actions secrets `HEX_KEYSTORE_BASE64` (the existing single-key 0.2.5 keystore) and `HEX_STORE_PASSWORD`. Set `HEX_KEY_PASSWORD` only if different. Never commit signing material. Rerun failed jobs after configuring signing. For a matching local version, export `ORG_GRADLE_PROJECT_hexReleaseOffset=$(git rev-list --count --first-parent 3105439de60b543b0888216ed9c187b80a32c0ef..HEAD)` in a full clone. Each first-parent commit adds one to versionCode 8 and the patch number in 0.2.5.
 

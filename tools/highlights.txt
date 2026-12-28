@@ -1,0 +1,4 @@
+Export settings to JSON and preview changes before importing.
+Check for updates from Settings and see your installed version.
+Read recent release notes even when offline.
+Slide on space to move the cursor, then drag up to select text.

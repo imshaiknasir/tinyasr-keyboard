@@ -10,6 +10,9 @@ internal enum class SetupPage(val title: String) {
     Hardware("Hardware keyboard"),
     Words("Words & spellings"),
     Privacy("Privacy"),
+    Backup("Backup & restore"),
+    Updates("App updates"),
+    History("What’s new"),
 }
 
 internal data class SetupControl(val page: SetupPage, val label: String)
@@ -63,7 +66,7 @@ internal object LocalSetupCatalog {
 
     val hubPages = listOf(
         SetupPage.Layout, SetupPage.Typing, SetupPage.Tools, SetupPage.Hardware,
-        SetupPage.Dictation, SetupPage.Words, SetupPage.Privacy,
+        SetupPage.Dictation, SetupPage.Words, SetupPage.Privacy, SetupPage.Backup, SetupPage.Updates, SetupPage.History,
     )
 
     fun back(page: SetupPage): SetupPage? = if (page == SetupPage.Hub) null else SetupPage.Hub

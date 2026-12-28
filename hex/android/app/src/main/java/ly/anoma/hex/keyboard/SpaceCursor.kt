@@ -7,28 +7,43 @@ import kotlin.math.sign
 
 
 internal class SpaceGesture(private val start: Float, private val step: Float, private val stillSlop: Float) {
-    companion object { const val QUICK_MS = 180L }
+    companion object { const val QUICK_MS = 90L }
     var sliding = false
         private set
     /** Held still past the hold delay with Labs › Keyboard › Hold space to move the cursor on ([hold]). */
     var held = false
         private set
+    var selecting = false
+        private set
+    private var steps = 0
     private var originX = 0f
     private var lastX = 0f
     private var originY = 0f
     private var downAt = 0L
     private var moved = 0f
 
-    fun down(x: Float, y: Float, time: Long) { sliding = false; held = false; originX = x; lastX = x; originY = y; downAt = time; moved = 0f }
+    fun down(x: Float, y: Float, time: Long) { sliding = false; held = false; selecting = false; steps = 0; originX = x; lastX = x; originY = y; downAt = time; moved = 0f }
 
     /** The finger moved: how many characters the cursor should be from where it was, or null until it slides. */
     fun move(x: Float, y: Float, time: Long): Int? {
         val dx = x - originX
         lastX = x
-        if (held) return dx.sign.toInt() * (abs(dx) / step).toInt()
         moved = maxOf(moved, abs(dx), abs(y - originY))
-        if (!sliding && abs(dx) >= start && time - downAt >= QUICK_MS) sliding = true
-        return if (sliding) dx.sign.toInt() * characters(abs(dx)) else null
+        if (!sliding) {
+            // A decisive sideways flick can start early. Keep ordinary tap drift as a space.
+            if (abs(dx) < start || abs(dx) < abs(y - originY) ||
+                (time - downAt < QUICK_MS && abs(dx) < start * 2)) return null
+            sliding = true
+            originX += dx.sign * (start - step)
+            steps = dx.sign.toInt() * characters(abs(dx))
+        }
+        // Drag up by about half a key to latch selection until release.
+        if (originY - y >= start * 1.6f) selecting = true
+        val distance = (x - originX) / step
+        // A small hysteresis band prevents oscillation near a character boundary.
+        if (distance >= steps + 1) steps = kotlin.math.floor(distance).toInt()
+        else if (distance <= steps - 1) steps = kotlin.math.ceil(distance).toInt()
+        return steps
     }
 
     fun characters(distance: Float) = if (distance < start) 0 else ((distance - start) / step).toInt() + 1
@@ -55,6 +70,7 @@ internal class CursorSlide(private val target: KeyboardTextTarget, start: Int, e
     private val originStart: Int
     private val originEnd: Int
     private var at = 0
+    private var extending = false
 
     init {
         val beforeText = if (arrows) "" else target.before(window).orEmpty()
@@ -67,7 +83,7 @@ internal class CursorSlide(private val target: KeyboardTextTarget, start: Int, e
 
     /** Moves to [characters] from the origin; true when the cursor moved (false at the text's start or end, or
      * already there). With arrow keys the text's ends can't be read, so any step counts as a move. */
-    fun moveTo(characters: Int): Boolean {
+    fun moveTo(characters: Int, select: Boolean = false): Boolean {
         if (arrows) {
             if (characters == at) return false
             while (at > characters) { target.sendKey(KeyEvent.KEYCODE_DPAD_LEFT); at-- }
@@ -75,16 +91,17 @@ internal class CursorSlide(private val target: KeyboardTextTarget, start: Int, e
             return true
         }
         val next = characters.coerceIn(-left.size, right.size)
-        if (next == at) return false
+        if (next == at && select == extending) return false
+        extending = select
         at = next
         when {
             next < 0 -> {
                 val pos = (originStart - left[-next - 1]).coerceIn(0, originStart)
-                target.setSelection(pos, pos)
+                target.setSelection(if (select) originEnd else pos, pos)
             }
             next > 0 -> {
                 val pos = originEnd + right[next - 1]
-                target.setSelection(pos, pos)
+                target.setSelection(if (select) originStart else pos, pos)
             }
             else -> target.setSelection(originStart, originEnd)
         }

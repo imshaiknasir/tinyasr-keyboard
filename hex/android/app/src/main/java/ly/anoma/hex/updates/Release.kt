@@ -27,8 +27,10 @@ internal fun compareVersion(a: String, b: String): Int {
 internal fun allowedAsset(uri: URI) = uri.scheme == "https" && uri.userInfo == null &&
     uri.port in listOf(-1, 443) && uri.host == "release-assets.githubusercontent.com"
 
+internal fun interval(success: Boolean) = if (success) 3_600_000L else 900_000L
+
 internal fun checkDue(now: Long, last: Long, success: Boolean): Boolean =
-    last == 0L || now < last || now - last >= (if (success) 24 else 1) * 3_600_000L
+    last == 0L || now < last || now - last >= interval(success)
 
 internal fun Release.copyVerified(input: InputStream, output: OutputStream,
                                   checkActive: () -> Unit, progress: (Int) -> Unit) {

@@ -143,6 +143,7 @@ android {
     androidResources { noCompress += listOf("bin", "hextm", "valid", "capitals", "spellings", "wav", "tzf", "onnx", "ort") }
     sourceSets["main"].jniLibs.srcDir(rootProject.file("local-tinyasr/jniLibs"))
     sourceSets["androidTest"].assets.srcDir(rootProject.file("local-tinyasr/test-assets"))
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("history"))
     sourceSets["main"].assets.srcDir(soundAssets)
     sourceSets["main"].assets.srcDir(rootProject.file("local-tinyasr/assets"))
 

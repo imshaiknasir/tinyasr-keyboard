@@ -103,7 +103,7 @@ import ly.anoma.hex.speech.TinyAsr
 import ly.anoma.hex.typing.LocalDictionary
 import ly.anoma.hex.typing.TypingPreferences
 
-/** No online onboarding, updater, sharing, feedback. */
+
 class LocalSetup : ComponentActivity() {
     private val typing by lazy { TypingPreferences(this) }
     private val speech by lazy { SpeechPreferences(this) }
@@ -132,7 +132,9 @@ class LocalSetup : ComponentActivity() {
                 BackHandler(LocalSetupCatalog.back(page) != null) {
                     LocalSetupCatalog.back(page)?.let { page = it }
                 }
+                if (packageName == "ly.anoma.hex.local") ReleaseHistory(true) { page = SetupPage.History }
                 LocalSetupScreen(
+                    restored = { resumeTick++ },
                     page = page,
                     resumeTick = resumeTick,
                     importNote = importNote,
@@ -168,6 +170,7 @@ class LocalSetup : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick++
+        ly.anoma.hex.updates.GitHubUpdates.check(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -220,6 +223,7 @@ class LocalSetup : ComponentActivity() {
 
 @Composable
 private fun LocalSetupScreen(
+    restored: () -> Unit,
     page: SetupPage,
     theme: KeyboardTheme,
     setTheme: (KeyboardTheme) -> Unit,
@@ -279,6 +283,9 @@ private fun LocalSetupScreen(
                         SetupPage.Hardware -> HardwarePage(resumeTick, typing, shortcutLabel)
                         SetupPage.Words -> WordsPage(resumeTick, importNote, typing, importWords)
                         SetupPage.Privacy -> PrivacyPage()
+                        SetupPage.Backup -> BackupPage(restored)
+                        SetupPage.Updates -> UpdatesPage { open(SetupPage.History) }
+                        SetupPage.History -> ReleaseHistory(false)
                     }
                 }
             }
@@ -357,7 +364,17 @@ private fun HubPage(
     }
     Spacer(Modifier.height(20.dp))
     SectionLabel("Support")
-    SettingsGroup { FeedbackRow() }
+    SettingsGroup {
+        CategoryRow("Backup & restore", "Export or import settings as JSON", R.drawable.ic_copy) { open(SetupPage.Backup) }
+        GroupDivider()
+        if (LocalContext.current.packageName == "ly.anoma.hex.local") {
+            CategoryRow("App updates", "Hex+ ${BuildConfig.VERSION_NAME} · Check for updates", R.drawable.ic_settings) { open(SetupPage.Updates) }
+            GroupDivider()
+            ActionRow("What’s new") { open(SetupPage.History) }
+            GroupDivider()
+        }
+        FeedbackRow()
+    }
     Spacer(Modifier.height(20.dp))
     SectionLabel("Try the keyboard")
     SettingsGroup {
@@ -475,6 +492,27 @@ private fun TypingPage(resumeTick: Int, typing: TypingPreferences) {
     var letters by remember(resumeTick) { mutableStateOf(typing.swipeDeleteLetters) }
     var autocorrect by remember(resumeTick) { mutableStateOf(typing.autocorrect) }
     var capitalize by remember(resumeTick) { mutableStateOf(typing.autoCapitalize) }
+    var hold by remember(resumeTick) { mutableStateOf(typing.holdSpace) }
+    var ticks by remember(resumeTick) { mutableStateOf(typing.slideTicks) }
+    var chooseHold by remember { mutableStateOf(false) }
+    val choices = ly.anoma.hex.keyboard.HoldSpace.entries
+    val labels = listOf("Languages", "Cursor trackpad", "Dictation")
+    SectionLabel("Spacebar")
+    SettingsGroup {
+        ValueRow("Hold space", labels[hold.ordinal]) { chooseHold = true }
+        GroupDivider()
+        ToggleRow("Tick while sliding", "Requires keyboard haptics", ticks) {
+            ticks = it
+            typing.slideTicks = it
+        }
+    }
+    NoteCard("Slide sideways to move the cursor. While sliding, drag up to select from the starting point. Slide back to shrink the selection.")
+    if (chooseHold) ChoiceDialog("Hold space", labels, hold.ordinal, { chooseHold = false }) {
+        hold = choices[it]
+        typing.holdSpace = hold
+        chooseHold = false
+    }
+    SectionLabel("Glide")
     var passwords by remember(resumeTick) { mutableStateOf(typing.passwordManagerSuggestions) }
     SettingsGroup {
         ToggleRow("Swipe typing", "Slide through a word’s letters to type it.", swipe) {
@@ -716,11 +754,11 @@ private fun WordsPage(resumeTick: Int, importNote: String?, typing: TypingPrefer
 
 @Composable
 private fun PrivacyPage() {
-    NoteCard("Typing, audio, transcripts, clipboard and learning stay on this phone. Hex+ checks GitHub for updates daily when the keyboard opens and downloads an APK only when you tap Update. GitHub can see your IP address.")
+    NoteCard("Typing, audio, transcripts, clipboard and learning stay on this phone. Hex+ checks GitHub for updates hourly during use or on request and downloads an APK only when you tap Update. GitHub can see your IP address.")
     Spacer(Modifier.height(12.dp))
     NoteCard("Typing works without microphone access. Only use test text during this preview. The receiving app can read what you enter.")
     Spacer(Modifier.height(12.dp))
-    NoteCard("Your preferences stay on this device through updates. Uninstalling Hex+ or clearing its storage removes them. Feedback opens a blank GitHub issue. Only include information you want to make public.")
+    NoteCard("Settings survive updates. You can export portable settings to a local JSON file. Uninstalling Hex+ or clearing its storage removes them. Feedback opens a blank GitHub issue. Only include information you want to make public.")
     Spacer(Modifier.height(12.dp))
     NoteCard("Detection can mistake Italian for Spanish or miss Portuguese. For reliable language selection, choose a language in the keyboard menu.")
 }
@@ -783,7 +821,7 @@ private fun OfflineBadge() {
 }
 
 @Composable
-private fun NoteCard(text: String) {
+internal fun NoteCard(text: String) {
     Text(
         text,
         color = MaterialTheme.colorScheme.onSurface,
@@ -794,7 +832,7 @@ private fun NoteCard(text: String) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold,
         style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
@@ -802,7 +840,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun SettingsGroup(content: @Composable () -> Unit) {
+internal fun SettingsGroup(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -810,7 +848,7 @@ private fun SettingsGroup(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun GroupDivider() {
+internal fun GroupDivider() {
     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
 }
 
@@ -873,7 +911,7 @@ private fun ValueRow(title: String, value: String, dimmed: Boolean = false, tap:
 }
 
 @Composable
-private fun ActionRow(title: String, tap: () -> Unit) {
+internal fun ActionRow(title: String, tap: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = tap)
             .padding(horizontal = 14.dp, vertical = 14.dp),
