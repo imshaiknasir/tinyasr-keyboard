@@ -1,4 +1,4 @@
-Export settings to JSON and preview changes before importing.
-Check for updates from Settings and see your installed version.
-Read recent release notes even when offline.
-Slide on space to move the cursor, then drag up to select text.
+Tap Update to download without leaving the keyboard.
+Follow the circular progress ring and percentage beside your suggestions.
+Tap the ring to manage the download, or reopen it from Settings.
+Tap Install after verification to review Android’s confirmation.

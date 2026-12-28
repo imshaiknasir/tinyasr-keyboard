@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import ly.anoma.hex.updates.GitHubUpdates
 import ly.anoma.hex.updates.UpdateActivity
+import ly.anoma.hex.updates.Transfer
 
 @Composable
 internal fun BackupPage(restored: () -> Unit) {
@@ -124,6 +125,7 @@ internal fun BackupPage(restored: () -> Unit) {
 internal fun UpdatesPage(openHistory: () -> Unit) {
     val context = LocalContext.current
     val updates = GitHubUpdates
+    val transfer by updates.session.state.collectAsState()
     val last = updates.lastAttempt
     val checked = if (last == 0L) "Never" else java.text.DateFormat.getDateTimeInstance(
         java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(last))
@@ -136,8 +138,14 @@ internal fun UpdatesPage(openHistory: () -> Unit) {
     NoteCard("Installed    ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})\nLatest known    ${updates.latestRelease?.version ?: "Unknown"}\nLast check    $checked\n\n$status")
     Spacer(Modifier.height(12.dp))
     SettingsGroup {
-        updates.available?.let {
-            ActionRow("Update to ${it.version}") { context.startActivity(Intent(context, UpdateActivity::class.java)) }
+        (transfer?.release ?: updates.available)?.let { release ->
+            val action = when (val active = transfer) {
+                is Transfer.Ready -> "Install ${release.version}"
+                is Transfer.Failed -> "Download failed · Review and retry"
+                is Transfer.Running -> if (active.percent == 100) "Verifying update…" else "Downloading · ${active.percent}%"
+                null -> "Update to ${release.version}"
+            }
+            ActionRow(action) { context.startActivity(Intent(context, UpdateActivity::class.java)) }
             GroupDivider()
         }
         if (!updates.checking) {

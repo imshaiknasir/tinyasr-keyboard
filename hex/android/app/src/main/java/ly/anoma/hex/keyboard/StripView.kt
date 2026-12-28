@@ -26,6 +26,8 @@ import android.widget.TextView
 import ly.anoma.hex.R
 import ly.anoma.hex.updates.GitHubUpdates
 import ly.anoma.hex.updates.UpdateActivity
+import ly.anoma.hex.updates.Transfer
+import kotlinx.coroutines.*
 import android.content.Intent
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.typing.Suggestion
@@ -53,26 +55,22 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val cancelWidth = dp(40)
 
     private var predictionsOnly = true
+    private val updatePill = UpdatePill(context)
+    private var progressObserver: Job? = null
     private val updateKey = FrameLayout(context).apply {
         visibility = GONE
         isFocusable = true
         contentDescription = "Update Hex+"
-        addView(TextView(context).apply {
-            text = "Update"
-            useInter(600)
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
-            gravity = Gravity.CENTER
-            setTextColor(ink)
-            isDuplicateParentStateEnabled = true
-            background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), shape(color(R.color.pressed), dp(15).toFloat()))
-                addState(intArrayOf(), shape(key, dp(15).toFloat()).apply { setStroke(dp(1), quiet) })
-            }
-        }, LayoutParams(dp(76), dp(30), Gravity.CENTER))
+        addView(updatePill, LayoutParams(dp(76), dp(30), Gravity.CENTER))
         setOnClickListener {
-            if (!ime.engine.secure && GitHubUpdates.available != null) {
-                host.flushRollover()
-                ime.startActivity(Intent(ime, UpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (ime.engine.secure) return@setOnClickListener
+            host.flushRollover()
+            when (val transfer = GitHubUpdates.session.state.value) {
+                is Transfer.Running, is Transfer.Ready ->
+                    ime.startActivity(Intent(ime, UpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else -> (GitHubUpdates.available ?: transfer?.release)?.let {
+                    GitHubUpdates.startDownload(context, it)
+                }
             }
         }
     }
@@ -508,7 +506,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact,
             free = idle && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
             secure = { ime.engine.secure }, history = { ime.feedback.clipboardHistory })
-        val offerUpdate = GitHubUpdates.available != null && idle && !choosing && !spoken && !noted &&
+        val offerUpdate = (GitHubUpdates.session.state.value != null || GitHubUpdates.available != null) && idle && !choosing && !spoken && !noted &&
             !undo && !chips && !ime.engine.secure && !ime.engine.swiping && !pinned &&
             predictionsOnly && fresh == null
         updateKey.visibility = if (offerUpdate) VISIBLE else GONE
@@ -646,7 +644,31 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         hexKey.isPressed = false
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        progressObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
+            var active: Boolean? = null
+            GitHubUpdates.session.state.collect { transfer ->
+                updatePill.render(transfer)
+                updateKey.contentDescription = when (transfer) {
+                    null -> "Update Hex+"
+                    is Transfer.Failed -> "Update failed. Retry download"
+                    is Transfer.Ready -> "Install verified Hex+ update"
+                    is Transfer.Running -> if (transfer.percent == 100) "Verifying update" else
+                        "Downloading Hex+ update, ${transfer.percent} percent. Tap for details or cancel"
+                }
+                // Do not rebuild suggestions or query the clipboard on progress ticks.
+                if (active != (transfer != null)) {
+                    active = transfer != null
+                    update()
+                }
+            }
+        }
+    }
+
     override fun onDetachedFromWindow() {
+        progressObserver?.cancel()
+        progressObserver = null
         removeCallbacks(copyExpired)
         cancelGestures()
         reveal?.cancel(); reveal = null; well.clipBounds = null

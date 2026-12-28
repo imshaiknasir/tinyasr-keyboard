@@ -15,6 +15,12 @@ import org.json.JSONArray
 /** Only public release coordinates cross this boundary. No editor or device identifiers. */
 internal object GitHubUpdates {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val session = DownloadSession(scope)
+    fun startDownload(context: Context, release: Release) {
+        val app = context.applicationContext
+        session.start(release) { progress -> download(app, release, progress) }
+    }
+
     var checking by mutableStateOf(false)
         private set
     var lastAttempt by mutableStateOf(0L)
@@ -120,7 +126,7 @@ internal object GitHubUpdates {
     }
 
     @Suppress("DEPRECATION")
-    suspend fun download(app: Context, release: Release, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
+    private suspend fun download(app: Context, release: Release, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         require(release.eligible(BuildConfig.VERSION_NAME))
         val dir = File(app.cacheDir, "updates").apply { mkdirs() }
         // Discard leftovers from interrupted downloads and completed installs.
