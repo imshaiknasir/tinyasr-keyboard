@@ -56,6 +56,7 @@ internal class KeyboardEngine(
     private val fastTaps: () -> FastTaps? = { null },
     /** Labs › Keyboard › Learn new words: adds a spelling (and its model's language) to Android's personal dictionary. */
     private val learnWord: ((String, String) -> Unit)? = null,
+    private val typedTap: () -> Unit = {},
     private val scheduleChip: (Runnable, Long) -> Unit = { task, delay -> main?.postDelayed(task, delay) ?: task.run() },
 ) {
     private companion object {
@@ -150,6 +151,9 @@ internal class KeyboardEngine(
         if (window.length == token.length) return true
         return w.startsWord(window.dropLast(token.length))
     }
+
+    val usageAllowed get() = wordField && learnsTyping && !secure && !exactField && !keyEventEditor
+    private fun countTap() { if (usageAllowed) typedTap() }
 
     private fun commitToTarget(text: String): Boolean {
         val seq = selectionSeq
@@ -749,6 +753,7 @@ internal class KeyboardEngine(
         val start = if (expectedCaret >= 0) expectedCaret else minOf(selStart, selEnd)
         recordExpectedCaret(if (start >= 0) start + text.length else -1)
         if (commitToTarget(text)) {
+            countTap()
             if (explicit) { w.explicit(text); teacher?.untapped() }
             else { w.letter(text, x, y, grid, speed); teacher?.typed(text.single(), x, y, grid, aimed) }
             showSuggestions(w)
@@ -1029,6 +1034,7 @@ internal class KeyboardEngine(
         if (ok) afterSpace(now, advanceBefore(b, 0, " ")) else inputDone()
     }
     private fun afterSpace(now: Long, after: String) {
+        countTap()
         spaceAnchor = after; spaceAt = now
         showPredictions(after); inputDone()
     }
@@ -1051,6 +1057,7 @@ internal class KeyboardEngine(
             val start = if (expectedCaret >= 0) expectedCaret else minOf(selStart, selEnd)
             recordExpectedCaret(if (start >= 0) start + str.length else -1)
             if (commitToTarget(str)) {
+                countTap()
                 w.apostrophe(str)
                 teacher?.untapped()
                 showSuggestions(w)
@@ -1126,6 +1133,7 @@ internal class KeyboardEngine(
         if (mark) learnKept(b)
         resetTyping()
         val ok = commitToTarget(value)
+        if (ok && value.length == 1) countTap()
         showPredictions(if (w != null && ok) advanceBefore(text, 0, value) else null)
         inputDone()
     }
@@ -1266,8 +1274,8 @@ internal class KeyboardEngine(
      * signature while the signed text is still right before the cursor, so it is never lowercased or
      * spaced onto the signature line. */
     fun insertDictation(text: String, language: String?, signature: Boolean = false, heard: String? = null,
-                        learn: Boolean = false) {
-        if (!target.connected) return
+                        learn: Boolean = false): Boolean {
+        if (!target.connected) return false
         endComposing()
         val before = if (secure) null else target.before(maxOf(64, continuation.reach))
         // The lab's anchors; off, the single character spacing has always read.
@@ -1300,7 +1308,9 @@ internal class KeyboardEngine(
             if (learn && !signature && heard != null && !secure && wordField && !keyEventEditor && learnsTyping &&
                 words in 1..DictationEdits.maxWords) tracker.inserted(heard, result, before, after)
             scheduleDictationCheck()
+            return true
         }
+        return false
     }
 
     /** Keeps the tracker's clock while it follows a dictation or holds one for a redictation. */

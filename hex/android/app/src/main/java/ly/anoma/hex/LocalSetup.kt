@@ -329,6 +329,8 @@ private fun HubPage(
     val learn = remember(resumeTick) { typing.learnWords }
     var practice by remember { mutableStateOf("") }
 
+    UsageCard(resumeTick)
+    Spacer(Modifier.height(12.dp))
     SetupCard(keyboardEnabled, keyboardChosen, asrReady, micGranted, enableKeyboard, chooseKeyboard, allowMic)
     Spacer(Modifier.height(16.dp))
     NoteCard("Typing works without microphone access. Only use test text during this preview. The receiving app can read what you enter.")
@@ -437,6 +439,21 @@ private fun LayoutPage(
         }
     }
     Spacer(Modifier.height(16.dp))
+    var tablet by remember(resumeTick) { mutableStateOf(typing.splitTablet) }
+    var landscape by remember(resumeTick) { mutableStateOf(typing.splitLandscape) }
+    SectionLabel("Split keyboard")
+    SettingsGroup {
+        ToggleRow("Tablet portrait", "Two thumb zones on tablets and unfolded displays.", tablet) {
+            tablet = it
+            typing.splitTablet = it
+        }
+        GroupDivider()
+        ToggleRow("Landscape", "Split the keyboard when you turn your phone or tablet sideways.", landscape) {
+            landscape = it
+            typing.splitLandscape = it
+        }
+    }
+    NoteCard("Both spacebars support cursor control. Narrow windows and dedicated number pads stay together.")
     SectionLabel("Theme")
     SettingsGroup {
         Column(Modifier.selectableGroup()) {

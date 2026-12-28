@@ -74,6 +74,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     }
 
     /** Whether these keys are still the size Settings asks for: a new height needs a new view. */
+    fun splitChanged() = keys.requestLayout()
     fun sized(share: Float) = size.share == share
     fun matchesAppearance() = appearance == ime.feedback.keyAppearance(ime.resources.configuration.uiMode)
 

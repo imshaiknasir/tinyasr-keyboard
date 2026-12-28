@@ -107,6 +107,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val enterKey: KeyCap
     private val enterIcon = ImageView(context)
     private val spaceKey: KeyCap
+    private val rightSpace: KeyCap
+    private var activeSpace: KeyCap? = null
+    private var splitGap = 0
     private var deleteKey: KeyCap? = null
     private val comma: KeyCap
     private val emojiKey: KeyCap
@@ -158,6 +161,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
      * the trackpad (with a click to say so), or a dictation that goes on while the key is held. */
     private val holdSpace = Runnable {
         // Not while the emoji search is open: its keys type into the search, and a hold there is a space.
+        val spaceKey = activeSpace ?: return@Runnable
         if (!spaceKey.isPressed || !spaceGesture.still || searching) return@Runnable
         when (ime.feedback.holdSpace.hold) {
             HoldSpace.Hold.LanguageList -> { spaceKey.isPressed = false; spaceKey.performLongClick() }
@@ -242,8 +246,61 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         }, FrameLayout.LayoutParams(-1, -1))
         emojiKey.textEntry = false
         typesOnLift(emojiKey, preview = { null }, holds = { emptyList() }, type = { emojiKey.performClick() })
-        spaceKey = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f, KeyRole.Space) {
-            ime.engine.space(spacePoint, if (current?.symbols == false) geometry() else null); spacePoint = null
+        spaceKey = newSpace()
+        rightSpace = newSpace().apply { visibility = GONE }
+        period = caps.cap(".", context.getString(R.string.keyboard_period), caps.paints.punctuation) { ime.engine.type(periodText(current)) }
+
+        period.setOnLongClickListener {
+            host.openAccents(periodHolds(current).flatten(), it); true
+        }
+        period.longClickLabel = context.getString(R.string.keyboard_more_characters)
+        // SwiftKey layout's period on the letters: one row in its own order, and a sideways flick opens it at once.
+        typesOnLift(period, preview = { null }, holds = { periodHolds(current) },
+            default = { when { current?.symbols != false -> 0; current?.swiftKey == true -> LetterFeedback.SWIFTKEY_PERIOD_DEFAULT
+                else -> LetterFeedback.PERIOD_DEFAULT } },
+            ordered = { swiftKeyLetters(current) }, flicks = { swiftKeyLetters(current) },
+            type = { option -> if (option != null) ime.engine.type(option) else period.performClick() })
+        bottomSlides[period] = { ime.engine.type(periodText(current)) }
+        enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f, KeyRole.Enter, ime.engine::enter)
+        enterKey.sound = AudioManager.FX_KEYPRESS_RETURN
+        enterKey.textEntry = false
+        typesOnLift(enterKey, preview = { null }, holds = { emptyList() }, type = { enterKey.performClick() })
+        enterIcon.setImageResource(R.drawable.ic_enter)
+        enterIcon.imageTintList = ColorStateList.valueOf(ink)
+        enterKey.face.addView(enterIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        repeat(KeyboardLetters.SWIFTKEY_BOTTOM.length) { i ->
+            val mark = KeyboardLetters.SWIFTKEY_BOTTOM[i].toString()
+            val k = caps.cap(mark, mark, characterFill) { ime.engine.type(mark) }
+            typesOnLift(k, preview = { mark }, holds = { listOf(LetterFeedback.symbolHolds(mark[0])) },
+                type = { option -> if (option != null && option != mark) ime.engine.type(option) else k.performClick() })
+            bottomSlides[k] = { ime.engine.type(mark) }
+            k.visibility = GONE
+            markKeys.add(k)
+        }
+        var at = 0f
+        for ((key, width) in gboardBottom()) { bottom.add(key, at, width); at += width }
+        bottom.add(rightSpace, 5f, 0f)
+        for (k in markKeys) bottom.add(k, 10f, 0f)
+
+        val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
+            modifier, 17f, KeyRole.Mode) { host.closeEmoji(); ime.engine.letters() }
+        letters.textEntry = false
+        typesOnLift(letters, preview = { null }, holds = { emptyList() }, type = { letters.performClick() })
+        val emojiSpace = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f, KeyRole.Space) { ime.engine.space() }
+        emojiSpace.sound = AudioManager.FX_KEYPRESS_SPACEBAR
+        typesOnLift(emojiSpace, preview = { null }, holds = { emptyList() }, type = { emojiSpace.performClick() })
+        emojiBottom.add(letters, 0f, KeyboardMetrics.MODE)
+        emojiBottom.add(emojiSpace, KeyboardMetrics.MODE, 10f - 2 * KeyboardMetrics.MODE)
+        emojiBottom.add(newDeleteKey(), 10f - KeyboardMetrics.MODE, KeyboardMetrics.MODE)
+        emojiBottom.visibility = GONE
+        addView(emojiBottom, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight + bottomExtra))
+    }
+
+
+    private fun newSpace(): KeyCap {
+        val spaceKey = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f, KeyRole.Space) {
+            ime.engine.space(if (splitGap == 0) spacePoint else null, if (current?.symbols == false) geometry() else null)
+            spacePoint = null
         }
         spaceKey.sound = AudioManager.FX_KEYPRESS_SPACEBAR
         spaceKey.label?.setTextColor(caps.paints.spaceInk)
@@ -272,6 +329,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                     if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN && roll.up(v)) finishSpace(v)
+                    if (activeSpace?.isPressed == true && activeSpace !== v) return@setOnTouchListener true
+                    activeSpace = spaceKey
                     val idx = e.actionIndex
                     spacePointer = e.getPointerId(idx)
                     val x = e.getX(idx); val y = e.getY(idx)
@@ -321,53 +380,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             }
             true
         }
-        period = caps.cap(".", context.getString(R.string.keyboard_period), caps.paints.punctuation) { ime.engine.type(periodText(current)) }
-
-        period.setOnLongClickListener {
-            host.openAccents(periodHolds(current).flatten(), it); true
-        }
-        period.longClickLabel = context.getString(R.string.keyboard_more_characters)
-        // SwiftKey layout's period on the letters: one row in its own order, and a sideways flick opens it at once.
-        typesOnLift(period, preview = { null }, holds = { periodHolds(current) },
-            default = { when { current?.symbols != false -> 0; current?.swiftKey == true -> LetterFeedback.SWIFTKEY_PERIOD_DEFAULT
-                else -> LetterFeedback.PERIOD_DEFAULT } },
-            ordered = { swiftKeyLetters(current) }, flicks = { swiftKeyLetters(current) },
-            type = { option -> if (option != null) ime.engine.type(option) else period.performClick() })
-        bottomSlides[period] = { ime.engine.type(periodText(current)) }
-        enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f, KeyRole.Enter, ime.engine::enter)
-        enterKey.sound = AudioManager.FX_KEYPRESS_RETURN
-        enterKey.textEntry = false
-        typesOnLift(enterKey, preview = { null }, holds = { emptyList() }, type = { enterKey.performClick() })
-        enterIcon.setImageResource(R.drawable.ic_enter)
-        enterIcon.imageTintList = ColorStateList.valueOf(ink)
-        enterKey.face.addView(enterIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-        repeat(KeyboardLetters.SWIFTKEY_BOTTOM.length) { i ->
-            val mark = KeyboardLetters.SWIFTKEY_BOTTOM[i].toString()
-            val k = caps.cap(mark, mark, characterFill) { ime.engine.type(mark) }
-            typesOnLift(k, preview = { mark }, holds = { listOf(LetterFeedback.symbolHolds(mark[0])) },
-                type = { option -> if (option != null && option != mark) ime.engine.type(option) else k.performClick() })
-            bottomSlides[k] = { ime.engine.type(mark) }
-            k.visibility = GONE
-            markKeys.add(k)
-        }
-        var at = 0f
-        for ((key, width) in gboardBottom()) { bottom.add(key, at, width); at += width }
-        for (k in markKeys) bottom.add(k, 10f, 0f)
-
-        val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
-            modifier, 17f, KeyRole.Mode) { host.closeEmoji(); ime.engine.letters() }
-        letters.textEntry = false
-        typesOnLift(letters, preview = { null }, holds = { emptyList() }, type = { letters.performClick() })
-        val emojiSpace = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f, KeyRole.Space) { ime.engine.space() }
-        emojiSpace.sound = AudioManager.FX_KEYPRESS_SPACEBAR
-        typesOnLift(emojiSpace, preview = { null }, holds = { emptyList() }, type = { emojiSpace.performClick() })
-        emojiBottom.add(letters, 0f, KeyboardMetrics.MODE)
-        emojiBottom.add(emojiSpace, KeyboardMetrics.MODE, 10f - 2 * KeyboardMetrics.MODE)
-        emojiBottom.add(newDeleteKey(), 10f - KeyboardMetrics.MODE, KeyboardMetrics.MODE)
-        emojiBottom.visibility = GONE
-        addView(emojiBottom, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight + bottomExtra))
+        return spaceKey
     }
-
 
     private fun gboardBottom() = listOf(modeKey to KeyboardMetrics.MODE, comma to KeyboardMetrics.COMMA, emojiKey to KeyboardMetrics.EMOJI,
         spaceKey to KeyboardMetrics.SPACE, period to KeyboardMetrics.PERIOD, enterKey to KeyboardMetrics.ENTER)
@@ -378,6 +392,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val mode = KeyboardMetrics.MODE; val enter = KeyboardMetrics.ENTER
         val keys: List<Pair<KeyCap, Float>> = when {
             !page.swiftKey -> gboardBottom()
+            marks.isNotEmpty() && splitGap > 0 -> listOf(modeKey to mode) +
+                markKeys.take(2).map { it to 1f } + (spaceKey to 10f - mode - enter - marks.length) +
+                markKeys.drop(2).map { it to 1f } + (enterKey to enter)
             marks.isNotEmpty() -> listOf(modeKey to mode, spaceKey to 10f - mode - enter - marks.length) +
                 markKeys.take(marks.length).map { it to 1f } + (enterKey to enter)
             page.symbols -> listOf(modeKey to mode, comma to KeyboardMetrics.COMMA, spaceKey to KeyboardMetrics.SPACE + KeyboardMetrics.EMOJI,
@@ -391,7 +408,14 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             if (k.visibility != visibility) { if (visibility == GONE) k.isPressed = false; k.visibility = visibility }
         }
         var at = 0f
-        for ((k, width) in keys) { bottom.place(k, at, width); at += width }
+        rightSpace.visibility = if (splitGap > 0) VISIBLE else GONE
+        for ((k, width) in keys) {
+            if (k === spaceKey && splitGap > 0) {
+                bottom.place(k, at, 5f - at)
+                bottom.place(rightSpace, 5f, at + width - 5f)
+            } else bottom.place(k, at, width)
+            at += width
+        }
         for ((i, k) in markKeys.withIndex()) marks.getOrNull(i)?.let { k.label?.text = it.toString(); k.contentDescription = it.toString() }
     }
 
@@ -1225,7 +1249,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private fun capCentre(cap: KeyCap) = KeyPoint(cap.left + cap.paddingLeft + (cap.width - cap.paddingLeft - cap.paddingRight) / 2.0,
         (cap.parent as View).top + cap.paddingTop + (cap.height - cap.paddingTop - cap.paddingBottom) / 2.0)
     private fun spaceRect(): KeyRect? {
-        if (spaceKey.width == 0) return null
+        if (spaceKey.width == 0 || splitGap > 0) return null
         val top = bottom.top - rows.top + spaceKey.paddingTop.toDouble()
         return KeyRect(spaceKey.left + spaceKey.paddingLeft.toDouble(), top, spaceKey.right - spaceKey.paddingRight.toDouble(),
             top + spaceKey.height - spaceKey.paddingTop - spaceKey.paddingBottom)
@@ -1257,9 +1281,26 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         }
         val signature = "${(width / density / 10).roundToInt()}|${if (landscape) "landscape" else "portrait"}|" +
             if (current?.digits != null) "digits" else ""
-        return TouchPlane(signature, keys.map { it.key }.toCharArray(), caps.toTypedArray(), cells.toTypedArray(),
+        return TouchPlane(if (splitGap > 0) "$signature|split" else signature, keys.map { it.key }.toCharArray(), caps.toTypedArray(), cells.toTypedArray(),
             keys.map { (c, _) -> lines.indexOfFirst { c in it } }.toIntArray(), pitchX, pitchY)
     }
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val config = resources.configuration
+        val next = if (current?.pad != null) 0 else SplitLayout.gap(
+            MeasureSpec.getSize(widthMeasureSpec), density,
+            config.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            config.smallestScreenWidthDp >= 600, ime.feedback.splitLandscape, ime.feedback.splitTablet)
+        if (next != splitGap) {
+            splitGap = next
+            grid = null
+            bottom.splitGap = next
+            current?.takeIf { it.pad == null }?.let(::layBottom)
+        }
+        // Newly built rows (including symbols and optional digits) inherit the same center gap.
+        for (row in rows.children) if (row is KeyRowLayout) row.splitGap = splitGap
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         if (changed) grid = null
@@ -1274,13 +1315,15 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // Translation is always from Spanish, also while Automatic listens for it among other languages.
         val label = if (next.translate) context.getString(R.string.keyboard_space_translate, DictationLanguage.Spanish.label)
             else next.spoken.label
-        spaceKey.contentDescription = context.getString(R.string.keyboard_space)
-        // What TalkBack's long click does, which follows Labs › Keyboard › Hold space: dictate on and off, or the list.
-        spaceKey.longClickLabel = if (ime.feedback.holdSpace.hold == HoldSpace.Hold.Dictation)
-            context.getString(R.string.keyboard_space_dictate_action) else context.getString(R.string.keyboard_space_language_action, label)
-        spaceKey.label?.text = label
-        spaceKey.labelSize = if (next.translate) 12f else 14f
-        spaceKey.requestLayout() // A longer language name is fitted to the bar again.
+        for (spaceKey in listOf(spaceKey, rightSpace)) {
+            spaceKey.contentDescription = context.getString(R.string.keyboard_space)
+            // What TalkBack's long click does, which follows Labs › Keyboard › Hold space: dictate on and off, or the list.
+            spaceKey.longClickLabel = if (ime.feedback.holdSpace.hold == HoldSpace.Hold.Dictation)
+                context.getString(R.string.keyboard_space_dictate_action) else context.getString(R.string.keyboard_space_language_action, label)
+            spaceKey.label?.text = label
+            spaceKey.labelSize = if (next.translate) 12f else 14f
+            spaceKey.requestLayout() // A longer language name is fitted to the bar again.
+        }
     }
     fun flushRollover() = roll.flush()
 
@@ -1296,7 +1339,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         clearCallout(); endSlide(); roll.clear()
         removeCallbacks(repeatDelete); removeCallbacks(holdSpace)
         deleteSlide?.select(0); deleteSlide = null
-        cursorSlide = null; spacePoint = null
+        cursorSlide = null; spacePoint = null; activeSpace = null
         clearPressed(rows)
         clearPressed(bottom)
         clearPressed(emojiBottom)

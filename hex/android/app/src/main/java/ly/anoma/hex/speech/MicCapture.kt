@@ -139,6 +139,7 @@ internal class MicCapture(
 ) {
     internal class Ticket(val options: SpeechOptions, val field: Int, val end: SpeechEnd?, val audio: Context?) {
         val job = jobs.incrementAndGet()
+        var usageStartNs: Long? = null
         // Worker-owned handle. At most two seconds of audio can wait for the decoder.
         val slots = java.util.concurrent.Semaphore(50)
         var stream: DictationStream? = null
@@ -187,11 +188,15 @@ internal class MicCapture(
     /** Dictations that stopped recording, oldest first, until their text is inserted. */
     private val queue = TicketQueue(insert) { ticket -> transcriber.execute { ticket.release() } }
 
+    val insertionMs get() = queue.insertionMs
+
     /** Main-thread ordering only. Each recorder or decoder posts one terminal result per live ticket. */
     internal class TicketQueue(
         private val insert: (String, String, SpeechOptions, Int) -> Unit,
         private val release: (Ticket) -> Unit,
     ) {
+        var insertionMs = 0L
+            private set
         private val pending = ArrayDeque<Ticket>()
         val oldest get() = pending.firstOrNull()
         fun hasOutstanding(active: Ticket?) = active != null || pending.isNotEmpty()
@@ -219,7 +224,11 @@ internal class MicCapture(
             while (oldest?.done == true) {
                 val next = pending.removeFirst()
                 if (!next.left) shown = next.note ?: shown
-                next.text?.let { insert(it, next.heard ?: it, next.written ?: next.options, next.field) }
+                next.text?.let {
+                    insertionMs = next.usageStartNs?.let { start -> (System.nanoTime() - start) / 1_000_000 } ?: 0L
+                    try { insert(it, next.heard ?: it, next.written ?: next.options, next.field) }
+                    finally { insertionMs = 0L }
+                }
                 delivered(next)
             }
             return shown
@@ -238,9 +247,10 @@ internal class MicCapture(
     /** [field]: the keyboard's number for the field it is spoken in, handed back with the text. [end]: the recording
      * also stops by itself once the speech ends (null: manual finish or discard). [audio]: the context the
      * microphone is opened with, so Android counts it for the app that asked (null: Hex's own). */
-    fun start(options: SpeechOptions, field: Int = 0, end: SpeechEnd? = null, audio: Context? = null, detectLanguage: Boolean = false) {
+    fun start(options: SpeechOptions, field: Int = 0, end: SpeechEnd? = null, audio: Context? = null, detectLanguage: Boolean = false, measureTime: Boolean = false) {
         if (active != null) return
         val ticket = Ticket(options, field, end, audio)
+        if (measureTime) ticket.usageStartNs = System.nanoTime()
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
         active = ticket
         publish(SpeechPhase.Opening)

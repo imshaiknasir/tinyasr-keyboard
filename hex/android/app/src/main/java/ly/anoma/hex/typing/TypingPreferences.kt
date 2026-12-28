@@ -19,6 +19,12 @@ import ly.anoma.hex.speech.Spoken
 
 internal class TypingPreferences(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences("typing", Context.MODE_PRIVATE))
+    var splitTablet: Boolean
+        get() = prefs.getBoolean(SPLIT_TABLET, true)
+        set(value) { prefs.edit().putBoolean(SPLIT_TABLET, value).apply() }
+    var splitLandscape: Boolean
+        get() = prefs.getBoolean(SPLIT_LANDSCAPE, true)
+        set(value) { prefs.edit().putBoolean(SPLIT_LANDSCAPE, value).apply() }
     var theme: KeyboardTheme
         get() = KeyboardTheme.from(prefs.getString(THEME, null))
         set(value) { prefs.edit().putString(THEME, value.key).apply() }
@@ -448,6 +454,8 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val SILENT_KEYS = "silentKeys"
         const val KEY_VIBRATION = "keyVibration"
         const val KEY_VIBRATION_PERCENT = "keyVibrationPercent"
+        const val SPLIT_TABLET = "splitTablet"
+        const val SPLIT_LANDSCAPE = "splitLandscape"
         const val THEME = "keyboardTheme"
         const val KEY_BORDERS = "keyBorders"
         const val KEY_COLORS = "keyColors"

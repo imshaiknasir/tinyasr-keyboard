@@ -1,4 +1,4 @@
-Tap Update to download without leaving the keyboard.
-Follow the circular progress ring and percentage beside your suggestions.
-Tap the ring to manage the download, or reopen it from Settings.
-Tap Install after verification to review Android’s confirmation.
+See typing speed, dictated words and estimated time saved on your dashboard.
+Turn on offline statistics or reset your totals at any time.
+Type with two thumbs on tablets and in landscape, with a spacebar on each side.
+Choose when to split the keyboard in Languages & layout.

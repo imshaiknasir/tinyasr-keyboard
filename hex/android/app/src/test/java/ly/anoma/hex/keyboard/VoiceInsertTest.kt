@@ -47,7 +47,38 @@ class VoiceInsertTest {
         assertFalse(File("src/main/java/ly/anoma/hex/keyboard/VoiceBarViewSequence.kt").exists())
     }
 
-    private fun engine(field: Field) = KeyboardEngine(
+    @Test fun countersExcludeSensitiveFieldsAndRejectedCommits() {
+        var taps = 0
+        val field = Field()
+        val engine = engine(field) { taps++ }
+        engine.type("a")
+        assertEquals(1, taps)
+        assertTrue(engine.insertDictation("Hello", "en"))
+        field.accept = false
+        assertFalse(engine.insertDictation("Rejected", "en"))
+        engine.type("b")
+        assertEquals(1, taps)
+        field.accept = true
+        for ((variation, flags) in listOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD to 0,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD to 0,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD to 0,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS to 0,
+            InputType.TYPE_TEXT_VARIATION_URI to 0,
+            0 to EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        )) {
+            engine.startInput(EditorInfo().apply {
+                inputType = InputType.TYPE_CLASS_TEXT or variation
+                imeOptions = flags
+            })
+            assertFalse(engine.usageAllowed)
+            engine.type("a")
+            assertEquals(1, taps)
+        }
+    }
+
+    private fun engine(field: Field, count: () -> Unit = {}) = KeyboardEngine(
+        typedTap = count,
         target = field,
         feedback = TypingPreferences(MemoryPrefs()),
         layoutLanguage = { Spoken.English },
@@ -67,12 +98,14 @@ class VoiceInsertTest {
     private class Field : KeyboardTextTarget {
         val text = StringBuilder()
         var cursor = 0
+        var accept = true
         override val connected = true
         override fun before(length: Int) = text.substring(0, cursor).takeLast(length)
         override fun after(length: Int) = text.substring(cursor, minOf(text.length, cursor + length))
         override fun selected() = ""
         override fun capsMode(mask: Int) = if (cursor == 0) mask else 0
         override fun commit(text: String): Boolean {
+            if (!accept) return false
             this.text.insert(cursor, text)
             cursor += text.length
             return true

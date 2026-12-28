@@ -35,7 +35,7 @@ internal class PreferenceBackup(context: Context) {
 
     init {
         with(typing) {
-            flags(::autoCapitalize, ::autocorrect, ::swipe, ::swipeTrail, ::swipeDeleteLetters,
+            flags(::splitTablet, ::splitLandscape, ::autoCapitalize, ::autocorrect, ::swipe, ::swipeTrail, ::swipeDeleteLetters,
                 ::keyBorders, ::hexKeyLeft, ::localCurrency, ::numberRow, ::letterSymbols, ::popups,
                 ::emojiSearch, ::emojiFavourites, ::keyboardTools, ::toolsBetweenWords, ::clipboardKeys,
                 ::hardwareKeyboard, ::hardwareShortcutHold, ::voiceBarFromMenu, ::voiceBarFirst,

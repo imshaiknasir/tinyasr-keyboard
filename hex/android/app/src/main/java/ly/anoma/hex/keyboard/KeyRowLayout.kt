@@ -3,11 +3,11 @@ package ly.anoma.hex.keyboard
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
-import kotlin.math.roundToInt
+
 
 /** One row of keys on a grid of cells. Each key's keycap spans its cells less half the gap on each
  * side; its touch target runs to the middle of the gaps around it, and the first and last keys'
- * reach the row's ends, so every point of the row types a key. A key's padding is its keycap's
+ * reach the row's ends, except for the inactive split gap. A key's padding is its keycap's
  * place inside its target. Keys are read left to right by where they start, and a gone key takes no
  * room, so [place] can move a key in place without taking it out of the row (a finger already on
  * another key keeps its press). */
@@ -30,29 +30,30 @@ internal class KeyRowLayout(context: Context, private val cells: Float, private 
         out.sortBy { span(it).start }
         return out
     }
-    private fun capLeft(v: View, cell: Float): Int = (side + span(v).start * cell + gap / 2).roundToInt()
-    private fun capRight(v: View, cell: Float): Int = span(v).let { (side + (it.start + it.width) * cell - gap / 2).roundToInt() }
-    private fun hitLeft(keys: List<View>, i: Int, cell: Float) = if (i == 0) 0 else (capRight(keys[i - 1], cell) + capLeft(keys[i], cell)) / 2
-    private fun hitRight(keys: List<View>, i: Int, cell: Float, width: Int) =
-        if (i == keys.lastIndex) width else (capRight(keys[i], cell) + capLeft(keys[i + 1], cell)) / 2
-    private fun cell(width: Int) = (width - 2 * side) / cells
+    var splitGap = 0
+        set(value) {
+            if (field != value) { field = value; requestLayout() }
+        }
+    private var measuredKeys = emptyList<View>()
+    private var bounds = emptyList<SplitLayout.Bounds>()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(width, height)
-        val cell = cell(width)
-        val keys = shown()
-        for ((i, child) in keys.withIndex()) {
-            val left = hitLeft(keys, i, cell); val right = hitRight(keys, i, cell, width)
-            child.setPadding(capLeft(child, cell) - left, insetTop, right - capRight(child, cell), insetBottom)
-            child.measure(MeasureSpec.makeMeasureSpec(right - left, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        measuredKeys = shown()
+        bounds = SplitLayout.bounds(measuredKeys.map { v ->
+            span(v).let { SplitLayout.Cell(it.start, it.start + it.width) }
+        }, cells, width, side, gap, splitGap)
+        measuredKeys.forEachIndexed { i, child ->
+            val rect = bounds[i]
+            child.setPadding(rect.capLeft - rect.left, insetTop, rect.right - rect.capRight, insetBottom)
+            child.measure(MeasureSpec.makeMeasureSpec(rect.right - rect.left, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
         }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val cell = cell(r - l)
-        val keys = shown()
-        for ((i, child) in keys.withIndex()) child.layout(hitLeft(keys, i, cell), 0, hitRight(keys, i, cell, r - l), b - t)
+        measuredKeys.forEachIndexed { i, child -> child.layout(bounds[i].left, 0, bounds[i].right, b - t) }
     }
 }

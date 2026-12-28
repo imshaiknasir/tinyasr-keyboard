@@ -194,6 +194,7 @@ class HexKeyboard : InputMethodService() {
             engine.personalWordsChanged()
         }
     }
+    private val usage by lazy { ly.anoma.hex.UsageStats.get(this) }
     internal val engine by lazy {
         KeyboardEngine(InputConnectionTarget(this), feedback, { layoutLanguage }, { typingLanguage },
             { SpatialDecoder(TypingModel.sharedAsset(assets, it)) },
@@ -207,6 +208,7 @@ class HexKeyboard : InputMethodService() {
             learned = { if (preferences.learnFixes) fixes.record(it) },
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
             fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },
+            typedTap = { usage.tap() },
             swipeUnavailable = ::swipeUnavailable, learnWord = ::learnWord)
     }
     /** Labs › Keyboard › Emoji search's index, read the first time a search opens. */
@@ -215,6 +217,7 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.SUGGEST_SWEAR_WORDS) engine.swearWordsChanged()
         if (key == TypingPreferences.THEME || key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR ||
             key == TypingPreferences.KEY_BORDERS) recolor()
+        if (key == TypingPreferences.SPLIT_TABLET || key == TypingPreferences.SPLIT_LANDSCAPE) view?.splitChanged()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
         if (key == TypingPreferences.SWIFTKEY_LAYOUT) engine.swiftKeyLayoutChanged()
         if (key == TypingPreferences.COMPACT_GERMAN) engine.compactGermanChanged()
@@ -468,6 +471,7 @@ class HexKeyboard : InputMethodService() {
     private var typeChanged = false
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        if (!restarting || fieldType != (attribute.inputType to attribute.imeOptions)) usage.endBurst()
         clearLearningNotice()
         typeChanged = restarting && fieldType != attribute.inputType to attribute.imeOptions
         fieldType = attribute.inputType to attribute.imeOptions
@@ -657,7 +661,9 @@ class HexKeyboard : InputMethodService() {
         // The hardware shortcut bypasses beginVoice. A blocked shortcut keeps the failure deadline.
         if (bar?.collapsed == false) voiceLeave.reset()
         engine.clearForDictation()
-        capture.start(preferences.options(nextEnglish), field.current, detectLanguage = preferences.detectForKeyboard)
+        usage.endBurst()
+        capture.start(preferences.options(nextEnglish), field.current, detectLanguage = preferences.detectForKeyboard,
+            measureTime = usage.enabled && engine.usageAllowed)
         nextEnglish = null
         return true
     }
@@ -696,7 +702,9 @@ class HexKeyboard : InputMethodService() {
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
-        capture.start(preferences.options(nextEnglish), field.current, detectLanguage = preferences.detectForKeyboard)
+        usage.endBurst()
+        capture.start(preferences.options(nextEnglish), field.current, detectLanguage = preferences.detectForKeyboard,
+            measureTime = usage.enabled && engine.usageAllowed)
         nextEnglish = null
     }
     /** The bar's ✓: finish the dictation, or start one again after a blocked or failed start. */
@@ -771,34 +779,37 @@ class HexKeyboard : InputMethodService() {
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden, or
      * dropped when that field is gone. */
     private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int) {
-        if (field.takes(spokenIn, currentInputConnection != null, engine.secure)) insertSpoken(text, heard, options)
-        else keep(text, heard, options, field.appOf(spokenIn))
+        if (field.takes(spokenIn, currentInputConnection != null, engine.secure)) insertSpoken(text, heard, options, capture.insertionMs)
+        else keep(text, heard, options, field.appOf(spokenIn), capture.insertionMs)
         // A shortcut may already have started another recording or queued its decode.
         if (!capture.hasOutstanding) leaveVoiceOnly()
     }
-    private fun insertSpoken(text: String, heard: String, options: SpeechOptions) {
+    private fun insertSpoken(text: String, heard: String, options: SpeechOptions, elapsedMs: Long) {
         // Read now, so a toggle or text changed while it transcribed applies to this dictation. Hex's own
         // fields, such as Settings' practice box, never get the signature.
         val own = currentInputEditorInfo?.packageName == packageName
         val signed = if (own) null else Signature.append(text, preferences.signatureText, preferences.signature,
             preferences.signatureSameLine)
-        engine.insertDictation(signed ?: text, if (options.translate) "en" else options.spoken.code, signed != null,
+        val inserted = engine.insertDictation(signed ?: text, if (options.translate) "en" else options.spoken.code, signed != null,
             heard, options.learnFixes && preferences.learnFixes && !options.translate)
+        if (inserted && elapsedMs > 0 && usage.enabled && engine.usageAllowed)
+            usage.voice(ly.anoma.hex.speech.DictationText.words(text).size, elapsedMs)
     }
 
     /** A dictation whose field went away, held in memory only for [KEPT_MS], never written to disk, the clipboard or a
      * log. The strip offers it once, in a field of the same app that isn't a password one; it goes when inserted,
      * dismissed, when that showing ends, or after [KEPT_MS]. Several join in the order they were spoken. */
-    private class Kept(val text: String, val heard: String, val options: SpeechOptions, val app: String) {
+    private class Kept(val text: String, val heard: String, val options: SpeechOptions, val app: String, val elapsedMs: Long) {
         var offered = false
     }
     private var kept: Kept? = null
     private val main = Handler(Looper.getMainLooper())
     private val forgetKept = Runnable { dropKept() }
-    private fun keep(text: String, heard: String, options: SpeechOptions, app: String?) {
+    private fun keep(text: String, heard: String, options: SpeechOptions, app: String?, elapsedMs: Long) {
         if (app == null) return
         val earlier = kept?.takeIf { it.app == app && !it.offered }
-        kept = Kept(earlier?.let { it.text + " " + text } ?: text, earlier?.let { it.heard + " " + heard } ?: heard, options, app)
+        kept = Kept(earlier?.let { it.text + " " + text } ?: text, earlier?.let { it.heard + " " + heard } ?: heard, options, app,
+            if (elapsedMs == 0L || earlier?.elapsedMs == 0L) 0L else elapsedMs + (earlier?.elapsedMs ?: 0L))
         main.removeCallbacks(forgetKept)
         main.postDelayed(forgetKept, KEPT_MS)
         offerKept()
@@ -820,7 +831,7 @@ class HexKeyboard : InputMethodService() {
         if (kept !== waiting) return
         dropKept()
         if (currentInputConnection != null && DictationField.offersKept(waiting.app, currentInputEditorInfo?.packageName, engine.secure))
-            insertSpoken(waiting.text, waiting.heard, waiting.options)
+            insertSpoken(waiting.text, waiting.heard, waiting.options, waiting.elapsedMs)
     }
     private fun dropKept() {
         val had = kept != null
@@ -834,6 +845,7 @@ class HexKeyboard : InputMethodService() {
      * kept to offer, never typed into another field. Either way the microphone closes now. A kept dictation the strip
      * already offered goes with this showing. */
     private fun leaveEditor(fieldGone: Boolean) {
+        usage.endBurst()
         clearLearningNotice()
         // A transient onFinishInputView(false) can be followed by a restart of the same bar.
         if (fieldGone) voiceLeave.cancelPending()
