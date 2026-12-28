@@ -9,6 +9,46 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import ly.anoma.hex.R
+import ly.anoma.hex.speech.SpeechPhase
+
+/** Main-thread state for the voice subtype. Each failure owns its delayed leave, even for identical notes. */
+internal class VoiceLeave(
+    private val remove: (Runnable) -> Unit,
+    private val phase: () -> SpeechPhase,
+    private val leave: () -> Unit,
+) {
+    var left = false
+        private set
+    var pending: Failure? = null
+        private set
+
+    inner class Failure(val note: String) : Runnable {
+        override fun run() {
+            if (pending !== this) return
+            if (phase() == SpeechPhase.Idle) leave() else cancelPending()
+        }
+    }
+
+    fun failed(note: String): Runnable {
+        cancelPending()
+        return Failure(note).also { pending = it }
+    }
+
+    fun cancelPending() {
+        pending?.let(remove)
+        pending = null
+    }
+
+    fun reset() {
+        cancelPending()
+        left = false
+    }
+
+    fun markLeft() {
+        cancelPending()
+        left = true
+    }
+}
 
 /** Labs › Keyboard › Voice-only mode: a "voice" subtype other keyboards switch to for dictation alone.
  * It is registered at runtime, never in input_method.xml, so Hex with the lab off is the keyboard it was. */
@@ -30,8 +70,17 @@ internal object VoiceOnly {
      * menu both on, so Show keyboard and the menu's Voice only still move between the two (#3578). */
     fun opensCollapsed(menuLab: Boolean, firstLab: Boolean) = menuLab && firstLab
 
-    /** Whether showing the bar records: a restart after a leave was asked for keeps it idle instead. */
-    fun startsOnShow(restarting: Boolean, left: Boolean) = !restarting || !left
+    /** The microphone can already be free while a result is queued. Restore that phase on re-show.
+     * A restart after asking to leave keeps the idle bar from recording the same field again. */
+    fun onShow(phase: SpeechPhase, restarting: Boolean, left: Boolean, collapsed: Boolean,
+               pendingNote: String?, start: () -> Unit, display: (SpeechPhase, String?) -> Unit) {
+        when {
+            phase != SpeechPhase.Idle || collapsed -> display(phase, null)
+            pendingNote != null -> display(phase, pendingNote)
+            restarting && left -> display(phase, null)
+            else -> start()
+        }
+    }
 
     /** The Labs toggle: registers or clears the subtype and, where Android needs a hand, enables it. */
     fun setEnabledFromSettings(context: Context, enabled: Boolean) {

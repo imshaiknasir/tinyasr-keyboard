@@ -7,6 +7,8 @@ import android.view.inputmethod.EditorInfo
 import java.io.File
 import kotlin.math.pow
 import javax.xml.parsers.DocumentBuilderFactory
+import ly.anoma.hex.KeyboardTheme
+import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.R
 import ly.anoma.hex.typing.TypingPreferences
 import org.junit.Assert.assertEquals
@@ -21,6 +23,65 @@ class KeyBordersTest {
     private val prefs = TypingPreferences(store)
     private val light = Configuration.UI_MODE_NIGHT_NO
     private val dark = Configuration.UI_MODE_NIGHT_YES
+
+    @Test fun themeDefaultsToSystemAndSurvivesReopening() {
+        assertEquals(KeyboardTheme.System, prefs.theme)
+        store.edit().putString(TypingPreferences.THEME, "unknown").apply()
+        assertEquals(KeyboardTheme.System, prefs.theme)
+        prefs.keyBorders = false
+        for (theme in listOf(KeyboardTheme.Dark, KeyboardTheme.Light, KeyboardTheme.System)) {
+            prefs.theme = theme
+            val reopened = TypingPreferences(store)
+            assertEquals(theme, reopened.theme)
+            assertFalse(reopened.keyBorders)
+        }
+    }
+
+    @Test fun themeOverridesBothPalettesAndReturningToSystemTracksAndroidAgain() {
+        for (borders in listOf(true, false)) {
+            prefs.keyBorders = borders
+            for (system in listOf(light, dark)) {
+                val mode = system or Configuration.UI_MODE_TYPE_CAR
+                prefs.theme = KeyboardTheme.Light
+                assertEquals(light, prefs.keyAppearance(mode).nightMode)
+                prefs.theme = KeyboardTheme.Dark
+                assertEquals(dark, prefs.keyAppearance(mode).nightMode)
+                prefs.theme = KeyboardTheme.System
+                assertEquals(system, prefs.keyAppearance(mode).nightMode)
+            }
+        }
+    }
+
+    @Test fun recordingAndSettingsContrastOnBothOverriddenPalettes() {
+        for (system in listOf(light, dark)) {
+            prefs.theme = if (system == light) KeyboardTheme.Dark else KeyboardTheme.Light
+            val colors = palette(prefs.keyAppearance(system).nightMode)
+            val ink = colors.getValue(R.color.ink)
+            val quiet = colors.getValue(R.color.quiet)
+            val well = colors.getValue(R.color.sheet)
+            for (surface in listOf(well, colors.getValue(R.color.keyboard), colors.getValue(R.color.page))) {
+                assertTrue(contrast(ink, surface) >= 4.5)
+                assertTrue(contrast(quiet, surface) >= 4.5)
+            }
+            for (button in listOf(R.color.key, R.color.modifier, R.color.pressed)) {
+                assertTrue(contrast(ink, colors.getValue(button)) >= 3.0)
+            }
+            for (phase in SpeechPhase.entries) {
+                val meter = voiceBarMeter(phase)
+                assertEquals(phase != SpeechPhase.Idle, meter.visible)
+                if (!meter.visible) continue
+                for (level in listOf(0.004f, 0.0041f, 1f).map(WaveMeter::level)) {
+                    val color = if (meter.quiet || !WaveMeter.energetic(level)) quiet else ink
+                    val alpha = WaveMeter.alpha(level, meter.quiet)
+                    // Composite the solid centre of the gradient over the recording well.
+                    fun channel(shift: Int) = (((color shr shift and 255) * alpha +
+                        (well shr shift and 255) * (255 - alpha)) / 255) shl shift
+                    val stroke = channel(16) or channel(8) or channel(0)
+                    assertTrue("$phase at $level", contrast(stroke, well) >= 3.0)
+                }
+            }
+        }
+    }
 
     @Test fun bordersDefaultOnAndSurviveReopeningInBothDirections() {
         assertTrue(prefs.keyBorders)

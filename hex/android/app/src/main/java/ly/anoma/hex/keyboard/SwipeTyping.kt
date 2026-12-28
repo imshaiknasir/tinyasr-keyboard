@@ -3,6 +3,7 @@ package ly.anoma.hex.keyboard
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.os.SystemClock
 import android.view.View
 import java.util.concurrent.Executor
@@ -68,21 +69,105 @@ internal class SwipeRetries {
     private fun place(before: String?) = before.orEmpty().trimEnd(' ')
 }
 
+/** Geometry for the swipe trail: skip jitter, then a midpoint quadratic so the stroke stays smooth. */
+internal object SwipeTrailShape {
+    const val MIN_STEP = 1.5f
+
+    fun farEnough(x0: Float, y0: Float, x1: Float, y1: Float, min: Float = MIN_STEP): Boolean {
+        val dx = x1 - x0; val dy = y1 - y0
+        return dx * dx + dy * dy >= min * min
+    }
+
+    /** Writes a smoothed polyline into [outX]/[outY] and returns its length. */
+    fun smooth(xs: FloatArray, ys: FloatArray, first: Int, count: Int, outX: FloatArray, outY: FloatArray): Int {
+        val n = count - first
+        if (n <= 0) return 0
+        if (n == 1) { outX[0] = xs[first]; outY[0] = ys[first]; return 1 }
+        var o = 0
+        outX[o] = xs[first]; outY[o] = ys[first]; o++
+        if (n == 2) {
+            outX[o] = xs[count - 1]; outY[o] = ys[count - 1]
+            return 2
+        }
+        for (i in first + 1 until count - 1) {
+            val sx = if (i == first + 1) xs[first] else (xs[i - 1] + xs[i]) * 0.5f
+            val sy = if (i == first + 1) ys[first] else (ys[i - 1] + ys[i]) * 0.5f
+            val mx = (xs[i] + xs[i + 1]) * 0.5f
+            val my = (ys[i] + ys[i + 1]) * 0.5f
+            for (s in 1..3) {
+                if (o >= outX.size) return o
+                val t = s / 3f
+                val u = 1f - t
+                outX[o] = u * u * sx + 2f * u * t * xs[i] + t * t * mx
+                outY[o] = u * u * sy + 2f * u * t * ys[i] + t * t * my
+                o++
+            }
+        }
+        if (o < outX.size) {
+            outX[o] = xs[count - 1]; outY[o] = ys[count - 1]; o++
+        }
+        return o
+    }
+
+    fun widthAt(base: Float, t: Float): Float {
+        val u = t.coerceIn(0f, 1f)
+        return base * (0.28f + 0.72f * u * u)
+    }
+
+    fun alphaAt(base: Int, t: Float, fade: Float): Int {
+        val u = t.coerceIn(0f, 1f)
+        return (base * (0.10f + 0.90f * u) * fade).toInt().coerceIn(0, 255)
+    }
+
+    /** Unit normals for a tapered ribbon, averaged at interior points and limited at sharp turns. */
+    fun normals(xs: FloatArray, ys: FloatArray, n: Int, outX: FloatArray, outY: FloatArray) {
+        if (n <= 0) return
+        if (n == 1) { outX[0] = 0f; outY[0] = 1f; return }
+        for (i in 0 until n) {
+            val ax: Float; val ay: Float; val bx: Float; val by: Float
+            if (i == 0) {
+                ax = xs[1] - xs[0]; ay = ys[1] - ys[0]; bx = ax; by = ay
+            } else if (i == n - 1) {
+                ax = xs[i] - xs[i - 1]; ay = ys[i] - ys[i - 1]; bx = ax; by = ay
+            } else {
+                ax = xs[i] - xs[i - 1]; ay = ys[i] - ys[i - 1]
+                bx = xs[i + 1] - xs[i]; by = ys[i + 1] - ys[i]
+            }
+            val al = hypot(ax, ay).coerceAtLeast(1e-4f)
+            val bl = hypot(bx, by).coerceAtLeast(1e-4f)
+            var nx = -ay / al + -by / bl
+            var ny = ax / al + bx / bl
+            val nl = hypot(nx, ny)
+            if (nl < 1e-4f) { nx = -ay / al; ny = ax / al }
+            else { nx /= nl; ny /= nl }
+            val miter = (nx * (-ay / al) + ny * (ax / al)).coerceAtLeast(0.35f)
+            outX[i] = nx / miter
+            outY[i] = ny / miter
+        }
+    }
+}
+
 /** The light trail behind a swiping finger, drawn over the keys by [KeyPlaneView]: the last [TAIL_MS] of its path,
- * shortening behind the finger (iPhone Hex's), in the keys' ink; it fades out when the finger lifts, animated as the
- * strip's recording bar is, only while Android's animations are on. */
+ * shortening behind the finger, smoothed and tapered in the keys' ink; it fades out when the finger lifts, animated as
+ * the strip's recording bar is, only while Android's animations are on. */
 internal class SwipeTrail(private val view: View, color: Int, width: Float) {
     private companion object {
-        const val TAIL_MS = 450L
-        const val FADE_MS = 200L
+        const val TAIL_MS = 420L
+        const val FADE_MS = 180L
         const val MAX = 512
+        const val SMOOTH = 2048
     }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; strokeWidth = width; this.color = color
+        style = Paint.Style.FILL; this.color = color
     }
+    private val glow = Paint(paint)
+    private val rgb = color and 0xFFFFFF
     private val alpha = android.graphics.Color.alpha(color)
+    private val baseWidth = width
     private val xs = FloatArray(MAX); private val ys = FloatArray(MAX); private val at = LongArray(MAX)
-    private val path = android.graphics.Path()
+    private val sx = FloatArray(SMOOTH); private val sy = FloatArray(SMOOTH)
+    private val nx = FloatArray(SMOOTH); private val ny = FloatArray(SMOOTH)
+    private val ribbon = Path()
     private var count = 0
     private var live = false
     private var fade = 1f
@@ -90,14 +175,19 @@ internal class SwipeTrail(private val view: View, color: Int, width: Float) {
 
     val showing get() = count >= 2
 
-    fun begin(points: List<FloatArray>) {
+    fun begin(points: List<FloatArray>, times: List<Long>? = null) {
         fading?.cancel(); fading = null; fade = 1f
         count = 0; live = true
         val now = SystemClock.uptimeMillis()
-        for (p in points) add(p[0], p[1], now)
+        for (i in points.indices) add(points[i][0], points[i][1], times?.getOrNull(i) ?: now)
     }
 
     fun add(x: Float, y: Float, time: Long = SystemClock.uptimeMillis()) {
+        if (count > 0 && !SwipeTrailShape.farEnough(xs[count - 1], ys[count - 1], x, y)) {
+            xs[count - 1] = x; ys[count - 1] = y; at[count - 1] = time
+            view.postInvalidateOnAnimation()
+            return
+        }
         if (count == MAX) { System.arraycopy(xs, 1, xs, 0, MAX - 1); System.arraycopy(ys, 1, ys, 0, MAX - 1); System.arraycopy(at, 1, at, 0, MAX - 1); count-- }
         xs[count] = x; ys[count] = y; at[count] = time; count++
         view.postInvalidateOnAnimation()
@@ -129,12 +219,35 @@ internal class SwipeTrail(private val view: View, color: Int, width: Float) {
         // Points older than the tail drop off behind the finger, down to its last stretch.
         var first = 0
         while (first < count - 2 && now - at[first] > TAIL_MS) first++
-        path.rewind()
-        path.moveTo(xs[first], ys[first])
-        for (i in first + 1 until count) path.lineTo(xs[i], ys[i])
-        paint.alpha = (alpha * fade).toInt().coerceIn(0, 255)
-        canvas.drawPath(path, paint)
+        val n = SwipeTrailShape.smooth(xs, ys, first, count, sx, sy)
+        if (n >= 2) {
+            SwipeTrailShape.normals(sx, sy, n, nx, ny)
+            drawRibbon(canvas, n, glow, 2.15f, 28)
+            drawRibbon(canvas, n, paint, 1f, 100)
+        }
         if (live) view.postInvalidateOnAnimation()
+    }
+
+    private fun drawRibbon(canvas: Canvas, n: Int, ink: Paint, scale: Float, alphaPercent: Int) {
+        val last = (n - 1).toFloat()
+        for (i in 1 until n) {
+            val t0 = (i - 1) / last
+            val t1 = i / last
+            val w0 = SwipeTrailShape.widthAt(baseWidth, t0) * scale * 0.5f
+            val w1 = SwipeTrailShape.widthAt(baseWidth, t1) * scale * 0.5f
+            ribbon.rewind()
+            ribbon.moveTo(sx[i - 1] + nx[i - 1] * w0, sy[i - 1] + ny[i - 1] * w0)
+            ribbon.lineTo(sx[i] + nx[i] * w1, sy[i] + ny[i] * w1)
+            ribbon.lineTo(sx[i] - nx[i] * w1, sy[i] - ny[i] * w1)
+            ribbon.lineTo(sx[i - 1] - nx[i - 1] * w0, sy[i - 1] - ny[i - 1] * w0)
+            ribbon.close()
+            ink.color = rgb or (SwipeTrailShape.alphaAt(alpha, t1, fade) * alphaPercent / 100 shl 24)
+            canvas.drawPath(ribbon, ink)
+            canvas.drawCircle(sx[i], sy[i], w1, ink)
+        }
+        val tail = SwipeTrailShape.widthAt(baseWidth, 0f) * scale * 0.5f
+        ink.color = rgb or (SwipeTrailShape.alphaAt(alpha, 0f, fade) * alphaPercent / 100 shl 24)
+        canvas.drawCircle(sx[0], sy[0], tail, ink)
     }
 }
 
@@ -186,7 +299,7 @@ internal class SwipePreview(private val post: (Runnable) -> Unit) {
         val xs = stroke.xs.copyOf(n); val ys = stroke.ys.copyOf(n); val ts = stroke.ts.copyOf(n)
         val generation = generation
         worker.execute {
-            val words = reader.ranked(reader.decode(xs, ys, ts, n, grid, previous, 3).candidates)
+            val words = reader.ranked(reader.decode(xs, ys, ts, n, grid, previous, 8).candidates)
             post(Runnable { inFlight = false; if (generation == this.generation) show(words) })
         }
     }

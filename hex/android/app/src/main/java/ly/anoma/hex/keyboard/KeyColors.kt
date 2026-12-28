@@ -1,6 +1,5 @@
 package ly.anoma.hex.keyboard
 
-import android.content.res.Configuration
 import android.graphics.Color
 import android.view.inputmethod.EditorInfo
 import ly.anoma.hex.R
@@ -67,7 +66,7 @@ internal fun TypingPreferences.keyAppearance(uiMode: Int): KeyAppearance {
     val borders = keyBorders
     // Transparent keys need system ink on the system background. Leave the saved theme intact.
     return KeyAppearance(borders, if (borders) drawnKeyColor else KeyColor.Automatic,
-        uiMode and Configuration.UI_MODE_NIGHT_MASK)
+        theme.nightMode(uiMode))
 }
 
 /** Visual roles stay fixed when shift, the symbol page or the editor action changes the label. */

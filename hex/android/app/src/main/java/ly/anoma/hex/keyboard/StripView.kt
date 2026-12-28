@@ -14,6 +14,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -58,6 +59,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val inlineChips = LinearLayout(context)
     // Pinned suggestions may not scroll (Android's inline contract), so they sit at the area's edge.
     private val inlinePinned = LinearLayout(context)
+    private val taps = List(Suggestion.SLOTS) { SuggestionSlot(ime.engine, host::flushRollover) }
+    private val slotSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val slotViews = List(3) { FrameLayout(context) }
     private val words = List(3) { Word(context) }
     private val measurePaint = TextPaint()
@@ -172,7 +175,26 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             }
             slotViews[i].apply {
                 isFocusable = true
-                setOnClickListener { host.flushRollover(); offered[i]?.let(ime.engine::pickSuggestion) }
+                val tap = taps[i]
+                // Keep accessibility and keyboard clicks independent of prior touch gestures.
+                setOnClickListener { if (it.isShown && it.isEnabled) tap.tapSuggestionSlot() }
+                setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> v.isPressed = tap.down()
+                        MotionEvent.ACTION_MOVE -> if (event.x < -slotSlop || event.x >= v.width + slotSlop ||
+                            event.y < -slotSlop || event.y >= v.height + slotSlop) {
+                            tap.cancel(); v.isPressed = false
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            v.isPressed = false
+                            if (tap.up()) v.performClick()
+                        }
+                        MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                            tap.cancel(); v.isPressed = false
+                        }
+                    }
+                    true
+                }
                 addView(words[i], LayoutParams(LayoutParams.WRAP_CONTENT, dp(30), Gravity.CENTER))
             }
             slotRow.addView(slotViews[i], LinearLayout.LayoutParams(0, -1, 1f))
@@ -267,8 +289,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             isFocusable = true
             hexFace.isDuplicateParentStateEnabled = true
             addView(hexFace, LayoutParams(pill, pill, Gravity.CENTER))
-            mark.setImageResource(R.drawable.hex_mark); mark.imageTintList = ColorStateList.valueOf(ink)
-            addView(mark, LayoutParams(px(KeyboardMetrics.MARK), px(KeyboardMetrics.MARK), Gravity.CENTER))
+            mark.setImageResource(R.drawable.ic_mic); mark.imageTintList = ColorStateList.valueOf(ink)
+            addView(mark, LayoutParams(dp(19), dp(19), Gravity.CENTER))
             check.setImageResource(R.drawable.ic_check); check.imageTintList = ColorStateList.valueOf(ink)
             addView(check, LayoutParams(dp(19), dp(19), Gravity.CENTER))
             spinner.indeterminateTintList = ColorStateList.valueOf(ink)
@@ -335,7 +357,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     }
 
 
-    fun suggestions(slots: List<Suggestion?>) {
+    fun suggestions(slots: List<Suggestion?>, refinement: WordRefinement?) {
         // Typing or swiping started: the suggestions (a swipe's word so far) matter more than the notice, which comes
         // back in the next field.
         if (slots.any { it?.kind == Suggestion.Kind.Typed } || ime.engine.swiping) notice = null
@@ -361,7 +383,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                 emoji -> context.getString(R.string.keyboard_suggest_emoji, s)
                 else -> context.getString(R.string.keyboard_suggest, s)
             }
-            slotViews[i].isEnabled = s.isNotEmpty()
+            slotViews[i].isPressed = taps[i].bind(slot, refinement)
+            slotViews[i].isEnabled = taps[i].enabled
         }
         // A divider only between two filled slots, and never beside the chip.
         val filled = (0..2).map { words[it].text.isNotEmpty() }
@@ -533,6 +556,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         if (idle != wasIdle) showIdle(idle)
         spinner.visibility = if (processing) VISIBLE else GONE
         check.visibility = if (!idle && !processing) VISIBLE else GONE
+        scope.transcribing(processing)
         hexKey.contentDescription = context.getString(when {
             idle -> R.string.keyboard_hex
             processing -> R.string.keyboard_transcribing
@@ -547,7 +571,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     fun prepare(phase: SpeechPhase, hint: String) { this.hint = hint; idle = phase == SpeechPhase.Idle }
     fun setLevel(value: Float) = scope.push(value)
 
-    /** Idle: suggestions and the Hex mark. Dictating: the mark is ✓ and the well grows out of it, leftwards (or
+    /** Idle: suggestions and the circular microphone. Dictating: the mark is ✓ and the well grows out of it, leftwards (or
      * rightwards with the Hex key on the left). */
     private fun showIdle(idle: Boolean) {
         reveal?.cancel(); reveal = null
@@ -555,7 +579,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         well.visibility = if (idle) GONE else VISIBLE
         cancelKey.visibility = if (idle) GONE else VISIBLE
         mark.visibility = if (idle) VISIBLE else GONE
-        hexFace.background = if (idle) pressable(android.graphics.Color.TRANSPARENT) else pressable(key)
+        hexFace.background = pressable(key)
         well.clipBounds = null
         if (idle || !ValueAnimator.areAnimatorsEnabled()) return
         cancelKey.alpha = 0f
@@ -578,6 +602,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     }
 
     fun cancelGestures() {
+        taps.forEachIndexed { i, tap -> tap.cancel(); slotViews[i].isPressed = false }
         removeCallbacks(hold)
         held = false; tracking = false
         hexKey.isPressed = false
@@ -633,3 +658,55 @@ private fun dpToPx(size: Float, metrics: DisplayMetrics): Float =
  * ↶ alone and the note may take two lines; otherwise the chip says "Undo dictation" and the line is one. */
 internal data class UndoLook(val label: Boolean, val noteLines: Int)
 internal fun undoLook(shared: Boolean) = if (shared) UndoLook(label = false, noteLines = 2) else UndoLook(label = true, noteLines = 1)
+
+/** One physical slot. Every publication replaces its offer, even when the label is identical. */
+internal class SuggestionSlot(private val engine: KeyboardEngine, private val flushRollover: () -> Unit) {
+    private data class Press(val generation: Long, val input: Int, val start: Int, val end: Int)
+    private var generation = 0L
+    private var boundEdit = 0
+    private var offer: Suggestion? = null
+    private var awaiting: WordRefinement? = null
+    private var pressed: Press? = null
+    val enabled get() = !offer?.text.isNullOrEmpty() && !engine.swiping && boundEdit == engine.editRevision
+
+    /** Only an unchanged literal or completion may carry a finger through its own delayed pass.
+     * Always advance generation, so a publication during flush still invalidates the click. */
+    fun bind(value: Suggestion?, refinement: WordRefinement?): Boolean {
+        val delayed = refinement != null && refinement === awaiting
+        val keep = delayed && pressed != null && pressed == current() && value == offer &&
+            (value?.kind == Suggestion.Kind.Typed || value?.kind == Suggestion.Kind.Word)
+        generation++
+        awaiting = if (delayed) null else refinement
+        boundEdit = engine.editRevision
+        offer = if (engine.swiping) null else value
+        pressed = if (keep) current() else null
+        return pressed != null
+    }
+
+    fun cancel() {
+        generation++
+        pressed = null
+        awaiting = null
+    }
+
+    private fun current() = if (enabled)
+        Press(generation, engine.inputRevision, engine.selectionStart, engine.selectionEnd) else null
+
+    fun down(): Boolean {
+        pressed = current()
+        return pressed != null
+    }
+
+    fun up(): Boolean {
+        val start = pressed ?: return false
+        pressed = null
+        return start == current()
+    }
+
+    /** A held key can change the token and publish new predictions synchronously during flush. */
+    internal fun tapSuggestionSlot() {
+        val before = current() ?: return
+        flushRollover()
+        if (before == current()) offer?.let { engine.pickSuggestion(it.text) }
+    }
+}

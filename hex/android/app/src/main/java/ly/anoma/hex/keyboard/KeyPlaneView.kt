@@ -1105,7 +1105,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             // The key no longer types: no pop-up, no accents, and another key going down ends the swipe first.
             k.isPressed = false; clearCallout()
             roll.down(k) { finishSwipe() }
-            if (ime.feedback.swipeTrail) trail.begin(List(st.count) { floatArrayOf(st.xs[it].toFloat(), (st.ys[it] + rows.top).toFloat()) })
+            if (ime.feedback.swipeTrail) trail.begin(
+                List(st.count) { floatArrayOf(st.xs[it].toFloat(), (st.ys[it] + rows.top).toFloat()) },
+                List(st.count) { (st.ts[it] * 1000.0).toLong() },
+            )
             preview.next()
         }
         swipe?.let { s -> preview.schedule(st, s.reader, grid, s.previous) { words -> if (swipe === s) ime.engine.swipePreview(words) } }

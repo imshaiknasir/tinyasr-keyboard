@@ -56,6 +56,7 @@ internal class KeyboardEngine(
     private val fastTaps: () -> FastTaps? = { null },
     /** Labs › Keyboard › Learn new words: adds a spelling (and its model's language) to Android's personal dictionary. */
     private val learnWord: ((String, String) -> Unit)? = null,
+    private val scheduleChip: (Runnable, Long) -> Unit = { task, delay -> main?.postDelayed(task, delay) ?: task.run() },
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -88,6 +89,8 @@ internal class KeyboardEngine(
     private var expectedCaret = -1
     private val pendingCarets = ArrayDeque<Int>()
     private var selectionSeq = 0
+    internal var inputRevision = 0
+        private set
     internal val selectionStart get() = selStart
     internal val selectionEnd get() = selEnd
     // [speed]: how fast the corrected word was typed (Labs › Keyboard › Looser fast taps).
@@ -251,6 +254,7 @@ internal class KeyboardEngine(
 
     @JvmOverloads
     fun startInput(attribute: EditorInfo, keepState: Boolean = false) {
+        inputRevision++
         if (keepState) {
             editor = attribute
             selStart = attribute.initialSelStart; selEnd = attribute.initialSelEnd
@@ -415,6 +419,7 @@ internal class KeyboardEngine(
     private var capsMask = -1
     private var capsEdits = -1
     private var capsAnswer = false
+    internal val editRevision get() = edits
     private var edits = 0
     /** Whether the field asks for a capital here (with Auto-capitalisation on), or caps lock is on: what shift would show. */
     private fun capsWanted(): Boolean {
@@ -592,25 +597,32 @@ internal class KeyboardEngine(
             val pause = correctingField && !w.standIn && canEndWord()
             val token = w.token
             val typed = shown(Suggestion(token, Suggestion.Kind.Typed))
+            val refinement = if (pause) WordRefinement() else null
             showWord(token, Suggestion.withEmoji(w.strip(autocorrect = false).map(::shown), emojiFor(w)),
-                if (pause) typed else null, early = pause)
+                if (pause) typed else null, refinement, early = pause)
             if (!pause) return
             val fixes = feedback.autocorrect
-            pendingChip = Runnable {
-                pendingChip = null
-                if (word === w && w.token == token) showWord(token, Suggestion.withEmoji(w.strip(fixes, nearWords = true).map {
-                    if (it.kind == Suggestion.Kind.Fix && feedback.blocked(w.decoder.model.language, token, it.text))
-                        Suggestion(it.text, Suggestion.Kind.Word) else it
-                }.map(::shown), emojiFor(w)), typed)
-            }.also { main?.postDelayed(it, CHIP_PAUSE_MS) ?: it.run() }
+            val chip = object : Runnable {
+                override fun run() {
+                    if (pendingChip !== this) return
+                    pendingChip = null
+                    if (word === w && w.token == token) showWord(token, Suggestion.withEmoji(w.strip(fixes, nearWords = true).map {
+                        if (it.kind == Suggestion.Kind.Fix && feedback.blocked(w.decoder.model.language, token, it.text))
+                            Suggestion(it.text, Suggestion.Kind.Word) else it
+                    }.map(::shown), emojiFor(w)), typed, refinement)
+                }
+            }
+            pendingChip = chip
+            scheduleChip(chip, CHIP_PAUSE_MS)
             return
         }
         val b = if (w != null && !symbols && selStart == selEnd) before() else null
         showPredictions(if (b != null && w?.startsWord(b) == true && TypingWord.boundary(b.lastOrNull())) b else null)
     }
     /** The word being typed's strip, its words kept in their slots ([SteadyStrip]). */
-    private fun showWord(token: String, slots: List<Suggestion>, typed: Suggestion?, early: Boolean = false) =
-        surface?.shown(steady.arrange(token, slots, typed, early))
+    private fun showWord(token: String, slots: List<Suggestion>, typed: Suggestion?,
+                         refinement: WordRefinement?, early: Boolean = false) =
+        surface?.shown(steady.arrange(token, slots, typed, early), refinement)
     /** Any other strip (next words, a swipe's, nothing): the next word's strip is laid out afresh. */
     private fun showStrip(slots: List<Suggestion>) {
         steady.forget()
@@ -862,6 +874,7 @@ internal class KeyboardEngine(
      * inside a word); and a word being typed with a letter after the cursor (Gmail's Smart Compose text)
      * goes in with its space before that text rather than a tap that does nothing. */
     fun pickSuggestion(text: String) {
+        if (swiping) return
         val w = word ?: return
         if (pickSwiped(text)) return
         edited()
@@ -1395,13 +1408,15 @@ internal class KeyboardEngine(
         return SwipeContext(reader, TypingWord.previousWord(if (SwipeText.needsSpace(b)) "$b " else b).takeIf { it.isNotEmpty() })
     }
 
-    /** The swipe under way reads as [readings] so far, best first: the strip shows the first, as it would go in. */
+    /** The swipe under way reads as [readings] so far, best first: the strip shows the first three, cased as they
+     * would go in. Live previews are display-only until a fresh tap after lift. */
     fun swipePreview(readings: List<String>) {
         if (!swiping) return
         val b = before()
-        val first = retries.reordered(readings, b).firstOrNull() ?: return
-        showStrip(listOf(Suggestion(smartWord(swipeCased(first, swipeCapital(b, SwipeText.needsSpace(b)))),
-            Suggestion.Kind.Word)))
+        val ordered = retries.reordered(readings, b)
+        if (ordered.isEmpty()) return
+        val capital = swipeCapital(b, SwipeText.needsSpace(b))
+        showStrip(ordered.take(3).map { Suggestion(smartWord(swipeCased(it, capital, b)), Suggestion.Kind.Word) })
     }
 
     /** The swipe ended: its best reading goes in (none when [readings] is empty, as for a cancelled swipe), after a

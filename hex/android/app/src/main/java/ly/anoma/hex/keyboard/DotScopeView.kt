@@ -1,38 +1,78 @@
 package ly.anoma.hex.keyboard
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import android.view.View
 import ly.anoma.hex.R
-import kotlin.math.abs
-import kotlin.math.sqrt
 
-/** The recording bar's dot waveform: the latest levels, scrolling right to left. */
+/** The recording bar's Hex+ meter: a shallow flowing wave from the latest level, frozen and quiet while transcribing. */
 internal class DotScopeView(context: Context) : View(context) {
-    private val levels = FloatArray(66)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ink = context.getColor(R.color.ink)
-    private var tick = 0
-    fun clear() { tick = 0; levels.fill(0f); invalidate() }
-    fun push(rms: Float) {
-        levels.copyInto(levels, 0, 1, levels.size)
-        levels[levels.lastIndex] = (sqrt(rms.coerceAtLeast(0f)) * 3.2f).coerceIn(0f, 1f)
-        tick++; invalidate()
+    private val meter = Waveform()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
+    private val path = Path()
+    private val ink = context.getColor(R.color.ink)
+    private val quietInk = context.getColor(R.color.quiet)
+    private val quiet get() = meter.quiet
+
+    fun clear() {
+        meter.clear()
+        invalidate()
+    }
+
+    fun push(rms: Float) {
+        if (quiet) return
+        meter.push(rms, flow = ValueAnimator.areAnimatorsEnabled())
+        invalidate()
+    }
+
+    fun transcribing(on: Boolean) {
+        meter.transcribing(on)
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
-        val step = resources.displayMetrics.density * 5f
-        val columns = (width / step).toInt().coerceAtLeast(1)
-        val radius = resources.displayMetrics.density * .95f
-        paint.color = ink
-        for (x in 0 until columns) {
-            val level = levels[(x * levels.size / columns).coerceAtMost(levels.lastIndex)]
-            val wave = level * kotlin.math.sin((x + tick) * .55f) * 2.65f
-            for (y in -3..3) {
-                val edge = (1f - abs(y - wave)).coerceIn(0f, 1f)
-                paint.alpha = (26 + 220 * edge).toInt()
-                canvas.drawCircle((x + .5f) * width / columns, height / 2f + y * step * .72f, radius, paint)
+        if (width <= 0 || height <= 0) return
+        val density = resources.displayMetrics.density
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val mid = h / 2f
+        val level = meter.shownLevel()
+        val phase = meter.shownPhase()
+        val amplitude = WaveMeter.amplitudePx(level, h, density)
+        val frequency = WaveMeter.frequency(level)
+        val energetic = WaveMeter.energetic(level)
+        val color = if (quiet || !energetic) quietInk else ink
+        val alpha = WaveMeter.alpha(level, quiet)
+        val shaded = (color and 0x00FFFFFF) or (alpha shl 24)
+        paint.strokeWidth = if (energetic && !quiet) WaveMeter.lineWidth(density) else WaveMeter.silenceStroke(density)
+        // The gradient already contains the meter opacity. Keep the paint fully opaque.
+        paint.shader = LinearGradient(
+            0f, 0f, w, 0f,
+            intArrayOf(color and 0x00FFFFFF, shaded, shaded, color and 0x00FFFFFF),
+            floatArrayOf(0f, 0.20f, 0.80f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        path.rewind()
+        if (amplitude <= 0f) {
+            path.moveTo(0f, mid)
+            path.lineTo(w, mid)
+        } else {
+            for (i in 0..WaveMeter.STEPS) {
+                val x = w * i / WaveMeter.STEPS
+                val y = WaveMeter.waveY(x, w, mid, amplitude, frequency, phase)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
         }
+        canvas.drawPath(path, paint)
+        paint.shader = null
     }
 }

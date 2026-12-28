@@ -17,7 +17,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.RadioButton
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,9 +74,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.colorResource
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -108,7 +113,18 @@ class LocalSetup : ComponentActivity() {
         enableEdgeToEdge()
         page = SetupPage.entries.getOrElse(savedInstanceState?.getInt(PAGE) ?: 0) { SetupPage.Hub }
         setContent {
-            HexTheme {
+            var theme by remember(resumeTick) { mutableStateOf(typing.theme) }
+            val palette = remember(theme, LocalConfiguration.current) {
+                theme.context(this, R.style.HexApp)
+            }
+            SideEffect {
+                val light = palette.resources.getBoolean(R.bool.light_bars)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
+                }
+            }
+            HexTheme(palette) {
                 BackHandler(LocalSetupCatalog.back(page) != null) {
                     LocalSetupCatalog.back(page)?.let { page = it }
                 }
@@ -117,6 +133,11 @@ class LocalSetup : ComponentActivity() {
                     resumeTick = resumeTick,
                     importNote = importNote,
                     typing = typing,
+                    theme = theme,
+                    setTheme = {
+                        typing.theme = it
+                        theme = it
+                    },
                     speech = speech,
                     fixes = fixes,
                     asrReady = TinyAsr.available(this),
@@ -196,6 +217,8 @@ class LocalSetup : ComponentActivity() {
 @Composable
 private fun LocalSetupScreen(
     page: SetupPage,
+    theme: KeyboardTheme,
+    setTheme: (KeyboardTheme) -> Unit,
     resumeTick: Int,
     importNote: String?,
     typing: TypingPreferences,
@@ -242,7 +265,7 @@ private fun LocalSetupScreen(
                             resumeTick, typing, asrReady, keyboardEnabled, keyboardChosen, micGranted, imeBottom, open,
                             enableKeyboard, chooseKeyboard, allowMic, shortcutLabel,
                         )
-                        SetupPage.Layout -> LayoutPage(resumeTick, typing)
+                        SetupPage.Layout -> LayoutPage(resumeTick, typing, theme, setTheme)
                         SetupPage.Typing -> TypingPage(resumeTick, typing)
                         SetupPage.Dictation -> DictationPage(
                             resumeTick, typing, speech, fixes, asrReady, micGranted, recognizerOn,
@@ -301,7 +324,7 @@ private fun HubPage(
     Spacer(Modifier.height(20.dp))
     SectionLabel("Keyboard")
     SettingsGroup {
-        CategoryRow(SetupPage.Layout.title, "$layout · $height% key height", R.drawable.ic_keyboard) { open(SetupPage.Layout) }
+        CategoryRow(SetupPage.Layout.title, "$layout · $height% key height · ${typing.theme.label} theme", R.drawable.ic_keyboard) { open(SetupPage.Layout) }
         GroupDivider()
         CategoryRow(SetupPage.Typing.title, onOff(swipe, "Swipe") + " · " + onOff(autocorrect, "Autocorrect"), R.drawable.ic_shift) {
             open(SetupPage.Typing)
@@ -336,7 +359,9 @@ private fun HubPage(
 }
 
 @Composable
-private fun LayoutPage(resumeTick: Int, typing: TypingPreferences) {
+private fun LayoutPage(
+    resumeTick: Int, typing: TypingPreferences, theme: KeyboardTheme, setTheme: (KeyboardTheme) -> Unit,
+) {
     var layout by remember(resumeTick) { mutableStateOf(typing.layout) }
     var height by remember(resumeTick) { mutableStateOf(typing.height) }
     var borders by remember(resumeTick) { mutableStateOf(typing.keyBorders) }
@@ -363,6 +388,30 @@ private fun LayoutPage(resumeTick: Int, typing: TypingPreferences) {
         ToggleRow("Local currency on symbols", "Uses this phone’s currency on the symbols page.", currency) {
             currency = it; typing.localCurrency = it
         }
+    }
+    Spacer(Modifier.height(16.dp))
+    SectionLabel("Theme")
+    SettingsGroup {
+        Column(Modifier.selectableGroup()) {
+            KeyboardTheme.entries.forEach { option ->
+                val selected = theme == option
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .selectable(selected, role = Role.RadioButton) { setTheme(option) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected, onClick = null)
+                    Spacer(Modifier.width(12.dp))
+                    Text(option.label, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+        Text(
+            "System follows Android. Settings update immediately. Reopen the keyboard or voice bar to apply the theme. Finish any dictation first.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        )
     }
     if (pickLayout) {
         val options = listOf(null) + Spoken.entries
@@ -771,7 +820,7 @@ private fun setupSwitchColors() = SwitchDefaults.colors(
     checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
     checkedTrackColor = MaterialTheme.colorScheme.primary,
     checkedBorderColor = Color.Transparent,
-    uncheckedThumbColor = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surface else colorResource(R.color.key),
+    uncheckedThumbColor = MaterialTheme.colorScheme.surface,
     uncheckedTrackColor = MaterialTheme.colorScheme.onSurfaceVariant,
     uncheckedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
@@ -834,10 +883,6 @@ private fun PracticeField(value: String, imeBottom: Int, change: (String) -> Uni
                 setSingleLine()
                 imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
                 hint = "Type here to try Hex+"
-                setHintTextColor(android.graphics.Color.argb(
-                    (hintColor.alpha * 255).toInt(), (hintColor.red * 255).toInt(), (hintColor.green * 255).toInt(), (hintColor.blue * 255).toInt()))
-                setTextColor(android.graphics.Color.argb(
-                    (inkColor.alpha * 255).toInt(), (inkColor.red * 255).toInt(), (inkColor.green * 255).toInt(), (inkColor.blue * 255).toInt()))
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
                 setOnFocusChangeListener { _, hasFocus ->
@@ -852,6 +897,8 @@ private fun PracticeField(value: String, imeBottom: Int, change: (String) -> Uni
             }
         },
         update = { field ->
+            field.setHintTextColor(hintColor.toArgb())
+            field.setTextColor(inkColor.toArgb())
             if (field.text?.toString() != value) {
                 field.setText(value)
                 field.setSelection(value.length)
@@ -893,6 +940,7 @@ private fun ConfirmDialog(message: String, dismiss: () -> Unit, confirm: () -> U
 
 @Composable
 private fun SignatureDialog(current: String, dismiss: () -> Unit, save: (String) -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface.toArgb()
     var field by remember { mutableStateOf<EditText?>(null) }
     AlertDialog(
         onDismissRequest = dismiss,
@@ -903,6 +951,8 @@ private fun SignatureDialog(current: String, dismiss: () -> Unit, save: (String)
                     setSingleLine()
                     imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
                     filters = arrayOf(InputFilter.LengthFilter(Signature.MAX_CHARS))
+                    setTextColor(ink)
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(ink)
                     setText(current)
                     field = this
                 }

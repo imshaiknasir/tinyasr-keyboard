@@ -17,7 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,7 +32,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -194,13 +194,16 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun HexTheme(content: @Composable () -> Unit) {
-    val ink = colorResource(R.color.ink)
-    val page = colorResource(R.color.page)
-    val scheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-    MaterialTheme(typography = hexTypography, colorScheme = scheme.copy(primary = ink, onPrimary = page, surface = page,
-        background = page, onSurface = ink, onBackground = ink, onSurfaceVariant = colorResource(R.color.quiet),
-        surfaceVariant = colorResource(R.color.sheet), outline = colorResource(R.color.rule)), content = content)
+internal fun HexTheme(palette: android.content.Context = LocalContext.current, content: @Composable () -> Unit) {
+    fun color(id: Int) = Color(palette.getColor(id))
+    val ink = color(R.color.ink)
+    val page = color(R.color.page)
+    val scheme = if (palette.resources.getBoolean(R.bool.light_bars)) lightColorScheme() else darkColorScheme()
+    CompositionLocalProvider(LocalContext provides palette) {
+        MaterialTheme(typography = hexTypography, colorScheme = scheme.copy(primary = ink, onPrimary = page, surface = page,
+            background = page, onSurface = ink, onBackground = ink, onSurfaceVariant = color(R.color.quiet),
+            surfaceVariant = color(R.color.sheet), outline = color(R.color.rule)), content = content)
+    }
 }
 
 @Composable

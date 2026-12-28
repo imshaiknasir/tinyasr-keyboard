@@ -147,10 +147,8 @@ class HexKeyboard : InputMethodService() {
     private var bar: VoiceBarView? = null
     /** The subtype the system last announced; a fresh bind may announce none, so [subtypeMode] asks the manager. */
     private var currentSubtype: InputMethodSubtype? = null
-    /** The bar asked to go back for this dictation: its note won't ask again, and only ✕ forces a retry. */
-    private var left = false
-    /** Posted after a failed dictation's note, so the note is read before the keyboard comes back. */
-    private val pendingLeave = Runnable { leaveVoiceOnly() }
+    // Keep the failure deadline across voice-only view recreation.
+    private val voiceLeave = VoiceLeave({ main.removeCallbacks(it) }, { capture.phase }, ::leaveVoiceOnly)
     /** The current subtype's mode, "voice" for Labs › Keyboard › Voice-only mode's subtype. */
     private fun subtypeMode(): String? {
         val manager = getSystemService(InputMethodManager::class.java).currentInputMethodSubtype
@@ -215,7 +213,7 @@ class HexKeyboard : InputMethodService() {
     internal val emojiSearchIndex by lazy { EmojiSearchIndex(assets, words) }
     private val typingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == TypingPreferences.SUGGEST_SWEAR_WORDS) engine.swearWordsChanged()
-        if (key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR ||
+        if (key == TypingPreferences.THEME || key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR ||
             key == TypingPreferences.KEY_BORDERS) recolor()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
         if (key == TypingPreferences.SWIFTKEY_LAYOUT) engine.swiftKeyLayoutChanged()
@@ -364,14 +362,16 @@ class HexKeyboard : InputMethodService() {
         viewing = true; watchClipboard()
     }
 
+    private fun palette() = feedback.theme.context(this, R.style.HexIme)
+
     /** HexIme's navigation bar colour and icon tint reach the window once, in the light or dark mode it was made in;
      * the keys follow a later switch, so the bar under them (Android's back and switcher) is set again to match. */
-    private fun matchNavigationBar() {
+    private fun matchNavigationBar(colors: Context = bar?.context ?: view?.context ?: palette()) {
         val w = window?.window ?: return
         @Suppress("DEPRECATION") // Still the colour Android draws under the IME's back and switcher buttons.
-        w.navigationBarColor = getColor(R.color.keyboard)
+        w.navigationBarColor = colors.getColor(R.color.keyboard)
         val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        w.insetsController?.setSystemBarsAppearance(if (resources.getBoolean(R.bool.light_bars)) light else 0, light)
+        w.insetsController?.setSystemBarsAppearance(if (colors.resources.getBoolean(R.bool.light_bars)) light else 0, light)
     }
     override fun onCreateInputView(): View = inputView()
 
@@ -402,16 +402,19 @@ class HexKeyboard : InputMethodService() {
 
     /** The bar for the voice subtype with the lab on, or the collapsed bar, else the full keyboard. */
     private fun inputView(): View {
-        bar?.removeCallbacks(pendingLeave)
+        val colors = palette()
+        matchNavigationBar(colors)
         val kind = barKind()
+        val recreatingVoiceOnly = kind == false && bar?.collapsed == false
+        if (!recreatingVoiceOnly) voiceLeave.reset()
         if (kind != null) {
             view = null; engine.surface = null
-            return VoiceBarView(this, ::tapVoice, ::cancelVoiceOnly, collapsed = kind).also { bar = it; left = false }
+            return VoiceBarView(colors, ::tapVoice, ::cancelVoiceOnly, collapsed = kind).also { bar = it }
         }
         bar = null
         val compact = hardwareStrip()
         compactShown = compact
-        return KeyboardView(this, this, compact).also {
+        return KeyboardView(colors, this, compact).also {
             it.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) = Unit
                 override fun onViewDetachedFromWindow(v: View) { viewing = false; watchClipboard() }
@@ -433,8 +436,8 @@ class HexKeyboard : InputMethodService() {
         if (!isInputViewShown) return
         val voice = bar
         if (voice != null) {
-            if (voice.collapsed) { voice.status(capture.phase, barText(capture.phase)); viewing = true; watchClipboard() }
-            else beginVoice()
+            showVoiceBar(voice, restarting = false)
+            if (voice.collapsed) { viewing = true; watchClipboard() }
         } else {
             // The swapped-in keyboard is shown for the first time: give it what onStartInputView would. Back from the
             // collapsed bar in the same field, a word half-typed before Voice only keeps its suggestions.
@@ -489,24 +492,20 @@ class HexKeyboard : InputMethodService() {
         // A subtype or lab change may have arrived while no view existed: it shows the right one.
         if (voiceOnly()) collapsed = false
         val kind = barKind()
-        if (kind != bar?.collapsed || (kind == null && view == null)) setInputView(inputView())
-        bar?.takeIf { it.collapsed }?.let {
-            // The collapsed bar stays idle in a new field until its Hex key is tapped.
-            it.status(capture.phase, barText(capture.phase))
-            viewing = true; watchClipboard()
-            return
-        }
-        if (bar != null) {
-            // A restart after the bar asked to leave (text inserted, or Android's picker standing in for a
-            // switch) keeps it idle instead of recording the same field again.
-            if (VoiceOnly.startsOnShow(restarting, left)) beginVoice()
-            else bar?.status(SpeechPhase.Idle, getString(R.string.voice_only_hint))
+        val currentBar = bar
+        val refreshBar = currentBar != null && capture.phase == SpeechPhase.Idle &&
+            currentBar.nightMode != feedback.theme.nightMode(resources.configuration.uiMode)
+        if (kind != currentBar?.collapsed || (kind == null && view == null) || refreshBar) setInputView(inputView())
+        bar?.let { voice ->
+            showVoiceBar(voice, restarting)
             viewing = true
+            if (voice.collapsed) watchClipboard()
             return
         }
         // Settings › Keyboard › Height or Labs › Keyboard › Key colors changed while a dictation ran: the new keys
         // now, before they show. Labs › Keyboard › Hardware keyboard's lab may have changed too: the strip or the keys.
-        if (view?.sized(feedback.heightShare) == false || view?.matchesAppearance() == false ||
+        if (view?.sized(feedback.heightShare) == false ||
+            (capture.phase == SpeechPhase.Idle && view?.matchesAppearance() == false) ||
             (view != null && view?.compact != hardwareStrip())) setInputView(inputView())
         view?.cancelGestures()
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
@@ -550,14 +549,15 @@ class HexKeyboard : InputMethodService() {
         // UiVersions they know; its text follows the strip's. The chip's background is set too,
         // tinted with the key colour: left out, the service draws its own white pill, and the
         // strip's light dark-mode text on it was unreadable (#2888).
+        val colors = palette()
         val chip = ViewStyle.Builder().setBackground(
-            Icon.createWithResource(this, R.drawable.autofill_chip).setTint(getColor(R.color.key)))
+            Icon.createWithResource(this, R.drawable.autofill_chip).setTint(colors.getColor(R.color.key)))
             .build()
         val style = InlineSuggestionUi.newStyleBuilder()
             .setChipStyle(chip)
-            .setTitleStyle(TextViewStyle.Builder().setTextColor(getColor(R.color.ink))
+            .setTitleStyle(TextViewStyle.Builder().setTextColor(colors.getColor(R.color.ink))
                 .setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f).build())
-            .setSubtitleStyle(TextViewStyle.Builder().setTextColor(getColor(R.color.quiet))
+            .setSubtitleStyle(TextViewStyle.Builder().setTextColor(colors.getColor(R.color.quiet))
                 .setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f).build())
             .build()
         val spec = InlinePresentationSpec.Builder(Size(widths.first, height), Size(widths.last, height))
@@ -655,6 +655,8 @@ class HexKeyboard : InputMethodService() {
             view?.status(capture.phase, idleHint())
             return false
         }
+        // The hardware shortcut bypasses beginVoice. A blocked shortcut keeps the failure deadline.
+        if (bar?.collapsed == false) voiceLeave.reset()
         engine.clearForDictation()
         capture.start(preferences.options(nextEnglish), field.current, detectLanguage = preferences.detectForKeyboard)
         nextEnglish = null
@@ -670,12 +672,20 @@ class HexKeyboard : InputMethodService() {
     }
     internal fun cancelSpeech() = capture.cancelLatest()
 
+    private fun showVoiceBar(voice: VoiceBarView, restarting: Boolean) {
+        val pending = voiceLeave.pending
+        VoiceOnly.onShow(capture.phase, restarting, voiceLeave.left, voice.collapsed, pending?.note, ::beginVoice) { phase, note ->
+            voice.status(phase, note ?: barText(phase))
+            // If the deadline passed while the window was being rebuilt, leave once shown.
+            if (note != null && pending != null && !main.hasCallbacks(pending)) main.post(pending)
+        }
+    }
+
     /** The bar records as it appears, with [beginSpeech]'s guards: a field or microphone that can't dictate
      * says why in the bar, which keeps its ✕ to go back. */
     private fun beginVoice() {
         val voice = bar ?: return
-        voice.removeCallbacks(pendingLeave)
-        left = false
+        voiceLeave.reset()
         val blocked = when {
             engine.secure -> getString(R.string.keyboard_hint_password)
             currentInputConnection == null -> getString(R.string.voice_only_unavailable)
@@ -718,16 +728,15 @@ class HexKeyboard : InputMethodService() {
     private fun cancelVoiceOnly() {
         if (bar?.collapsed == true) { expandKeys(); return }
         cancelSpeech()
-        left = false
+        voiceLeave.reset()
         leaveVoiceOnly()
     }
     /** The bar is done: back to the keyboard that opened it, or Android's picker when there is none. A picker
      * is not a leave (Hex is still up), so only ✕ asks again; its note never does. */
     private fun leaveVoiceOnly() {
         // The collapsed bar is the full keyboard's own: it stays, idle, for the next dictation.
-        if (left || bar == null || bar?.collapsed == true || !isInputViewShown) return
-        left = true
-        bar?.removeCallbacks(pendingLeave)
+        if (voiceLeave.left || bar == null || bar?.collapsed == true || !isInputViewShown) return
+        voiceLeave.markLeft()
         if (!switchToPreviousInputMethod()) getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
     private fun showStatus(phase: SpeechPhase, note: String?) {
@@ -740,9 +749,8 @@ class HexKeyboard : InputMethodService() {
             if (voice.collapsed) return
             // A failed dictation says so for a moment before the keyboard comes back, unless its text
             // already went back.
-            if (spoken != null && phase == SpeechPhase.Idle && !left) {
-                voice.removeCallbacks(pendingLeave)
-                voice.postDelayed(pendingLeave, VOICE_NOTE_MS)
+            if (spoken != null && phase == SpeechPhase.Idle && !voiceLeave.left) {
+                main.postDelayed(voiceLeave.failed(spoken), VOICE_NOTE_MS)
             }
             return
         }
@@ -766,7 +774,8 @@ class HexKeyboard : InputMethodService() {
     private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int) {
         if (field.takes(spokenIn, currentInputConnection != null, engine.secure)) insertSpoken(text, heard, options)
         else keep(text, heard, options, field.appOf(spokenIn))
-        leaveVoiceOnly()
+        // A shortcut may already have started another recording or queued its decode.
+        if (!capture.hasOutstanding) leaveVoiceOnly()
     }
     private fun insertSpoken(text: String, heard: String, options: SpeechOptions) {
         // Read now, so a toggle or text changed while it transcribed applies to this dictation. Hex's own
@@ -827,7 +836,8 @@ class HexKeyboard : InputMethodService() {
      * already offered goes with this showing. */
     private fun leaveEditor(fieldGone: Boolean) {
         clearLearningNotice()
-        bar?.removeCallbacks(pendingLeave)
+        // A transient onFinishInputView(false) can be followed by a restart of the same bar.
+        if (fieldGone) voiceLeave.cancelPending()
         viewing = false; watchClipboard()
         taken.clear()
         // The chord's Space may lift elsewhere: a later plain Space must neither be swallowed nor finish a dictation.
@@ -915,7 +925,7 @@ class HexKeyboard : InputMethodService() {
     }
     // The keyboard dismissed: the next showing has its keys again (Labs › Keyboard › Voice bar from the Hex menu), or
     // the bar with Labs › Keyboard › Open as the voice bar on.
-    override fun onWindowHidden() { leaveEditor(fieldGone = false); collapsed = opensCollapsed(); super.onWindowHidden() }
+    override fun onWindowHidden() { voiceLeave.cancelPending(); leaveEditor(fieldGone = false); collapsed = opensCollapsed(); super.onWindowHidden() }
     // The speech model is a few hundred MB while loaded; give it back on memory pressure or background/hidden trim
     // (Android 14+ delivers TRIM_MEMORY_UI_HIDDEN and TRIM_MEMORY_BACKGROUND rather than RUNNING_*).
     override fun onTrimMemory(level: Int) {
@@ -929,7 +939,7 @@ class HexKeyboard : InputMethodService() {
         viewing = false; watchClipboard()
         clipKeeper.stop()
         ClipboardHistory.changed = null; expiry.removeCallbacks(expire); awaitExpiry(false)
-        bar?.removeCallbacks(pendingLeave)
+        voiceLeave.cancelPending()
         view?.cancelGestures(); view = null; bar = null; engine.surface = null; capture.close(); super.onDestroy()
     }
 

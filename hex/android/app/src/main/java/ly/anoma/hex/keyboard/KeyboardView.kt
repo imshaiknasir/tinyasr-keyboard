@@ -16,7 +16,7 @@ import ly.anoma.hex.typing.Suggestion
 /** The keyboard's root view: the strip, then the keys or the Hex menu in their place. [compact] is Labs › Keyboard ›
  * Hardware keyboard: the strip alone, the keys left out, while a Bluetooth or USB keyboard is attached. */
 internal class KeyboardView(context: Context, private val ime: HexKeyboard, val compact: Boolean = false) : LinearLayout(context), KeyboardSurface {
-    private val appearance = ime.feedback.keyAppearance(resources.configuration.uiMode)
+    private val appearance = ime.feedback.keyAppearance(ime.resources.configuration.uiMode)
     val paints = KeyPaints(appearance, context::getColor)
     private val feedback = LetterFeedback(this, paints)
     /** The rows' height these keys were built at (Settings › Keyboard › Height, or Labs › Keyboard › Custom height,
@@ -75,7 +75,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
 
     /** Whether these keys are still the size Settings asks for: a new height needs a new view. */
     fun sized(share: Float) = size.share == share
-    fun matchesAppearance() = appearance == ime.feedback.keyAppearance(resources.configuration.uiMode)
+    fun matchesAppearance() = appearance == ime.feedback.keyAppearance(ime.resources.configuration.uiMode)
 
     override fun showPage(page: KeyboardPage) {
         keys.showPage(page)
@@ -84,7 +84,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         val title = context.getString(R.string.keyboard_pane, page.language.label)
         if (accessibilityPaneTitle != title) accessibilityPaneTitle = title
     }
-    override fun shown(slots: List<Suggestion?>) = strip.suggestions(slots)
+    override fun shown(slots: List<Suggestion?>, refinement: WordRefinement?) = strip.suggestions(slots, refinement)
     override fun undoDictation(shown: Boolean) = strip.undo(shown)
     override fun toolsChanged() = strip.update()
     fun notice(notice: StripNotice?) = strip.notice(notice)

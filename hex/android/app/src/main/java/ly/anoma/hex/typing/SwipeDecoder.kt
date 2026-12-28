@@ -22,9 +22,9 @@ import kotlin.math.sqrt
  *    ending on a key near where it lifted, with every key near the path and an ideal path (the polyline
  *    through their keys' centres) about as long, are scored.
  * 3. Each is scored on where its ideal path runs against the gesture (a quick point-by-point pass, then
- *    dynamic time warping for the best 80), on its shape alone, and on how near the finger went down and
+ *    dynamic time warping for the shortlist), on its shape alone, and on how near the finger went down and
  *    lifted to its first and last keys;
- * 4. the best 80 also on how their keys account for where the finger turned and slowed (from the touches'
+ * 4. the shortlist also on how their keys account for where the finger turned and slowed (from the touches'
  *    times): a straight stroke runs over the letters between its ends, so the path alone can't tell "tired"
  *    from "tied"; a pause on r can;
  * 5. and weighed with the model's frequency of the word after the word before.
@@ -37,12 +37,12 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
         /** Points the gesture and each word's ideal path are resampled to. */
         val samples: Int = 32,
         /** Keys this many pitches from where the finger went down (lifted) may start (end) the word. */
-        val startRadius: Double = 1.6,
-        val endRadius: Double = 2.1,
-        val maxStartKeys: Int = 4,
-        val maxEndKeys: Int = 8,
+        val startRadius: Double = 1.8,
+        val endRadius: Double = 2.4,
+        val maxStartKeys: Int = 5,
+        val maxEndKeys: Int = 10,
         /** Every key of a word passes at most this far from the path (pitches). */
-        val nearRadius: Double = 1.5,
+        val nearRadius: Double = 1.85,
         /** How much shorter or longer than the gesture a word's ideal path may be. */
         val minLengthRatio: Double = 0.4,
         val maxLengthRatio: Double = 1.8,
@@ -61,13 +61,15 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
         /** Weight of the word model's cost, -ln P(word | word before). */
         val lmWeight: Double = 1.0,
         /** Words of the quick pass the aligned pass scores again. */
-        val shortlist: Int = 80,
+        val shortlist: Int = 120,
         /** Past this many words, only the likeliest by how near their keys lie to the path get the quick pass. */
         val prefilter: Int = 1500,
         /** How far (a share of the samples) the aligned pass may run ahead or behind. */
         val band: Double = 0.1,
         /** The shortest path read as a swipe (pitches). */
         val minimumLength: Double = 0.6,
+        /** Passes of a 1-2-1 average on interior path points, keeping the start and end. 0 leaves the raw path. */
+        val pathSmooth: Int = 0,
         /** A contraction whose first word never follows the word before in the model's pairs costs this much more. */
         val contractionMissingPair: Double = 3.0,
         /** Turns and pauses: the path is read every [evidenceStep] pitches. */
@@ -351,6 +353,21 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
                     n++
                 }
                 if (n < 2 || length <= 0) return null
+                repeat(p.pathSmooth.coerceAtLeast(0)) {
+                    if (n >= 3) {
+                        val nx = rawX.copyOf(n); val ny = rawY.copyOf(n)
+                        for (i in 1 until n - 1) {
+                            nx[i] = 0.25 * rawX[i - 1] + 0.5 * rawX[i] + 0.25 * rawX[i + 1]
+                            ny[i] = 0.25 * rawY[i - 1] + 0.5 * rawY[i] + 0.25 * rawY[i + 1]
+                        }
+                        nx.copyInto(rawX); ny.copyInto(rawY)
+                    }
+                }
+                if (p.pathSmooth > 0) {
+                    length = 0.0
+                    for (i in 1 until n) length += hypot(rawX[i] - rawX[i - 1], rawY[i] - rawY[i - 1])
+                    if (length <= 0) return null
+                }
                 val px = DoubleArray(p.samples); val py = DoubleArray(p.samples)
                 resample(rawX, rawY, n, length, px, py)
                 val (sx, sy) = normalized(px, py)

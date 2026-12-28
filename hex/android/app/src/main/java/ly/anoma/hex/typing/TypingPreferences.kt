@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Locale
+import ly.anoma.hex.KeyboardTheme
 import ly.anoma.hex.keyboard.CustomHeight
 import ly.anoma.hex.keyboard.HardwareShortcut
 import ly.anoma.hex.keyboard.HeldDeleteWords
@@ -18,6 +19,10 @@ import ly.anoma.hex.speech.Spoken
 
 internal class TypingPreferences(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences("typing", Context.MODE_PRIVATE))
+    var theme: KeyboardTheme
+        get() = KeyboardTheme.from(prefs.getString(THEME, null))
+        set(value) { prefs.edit().putString(THEME, value.key).apply() }
+
     var layout: Spoken?
         get() = Spoken.matching(prefs.getString("layout", null))
         set(value) { prefs.edit().putString("layout", value?.layoutCode).apply() }
@@ -443,6 +448,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val SILENT_KEYS = "silentKeys"
         const val KEY_VIBRATION = "keyVibration"
         const val KEY_VIBRATION_PERCENT = "keyVibrationPercent"
+        const val THEME = "keyboardTheme"
         const val KEY_BORDERS = "keyBorders"
         const val KEY_COLORS = "keyColors"
         const val KEY_COLOR = "keyColor"
