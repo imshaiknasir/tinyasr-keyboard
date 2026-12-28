@@ -1,3 +1,4 @@
+import java.io.File
 import java.security.MessageDigest
 
 plugins {
@@ -94,8 +95,9 @@ tasks.named("preBuild").configure { dependsOn(prepareDictationSounds, verifyInte
 // nothing exported but JNI entry points.
 tasks.matching { it.name.matches(Regex("merge(Debug|Release|Preview)NativeLibs")) }.configureEach {
     val script = file("src/main/cpp/check-imports.cmake")
-    val cmake = android.sdkDirectory.resolve("cmake/3.22.1/bin/cmake")
-    val nm = android.ndkDirectory.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty().map { it.resolve("bin/llvm-nm") }
+    val suffix = if (File.separatorChar == '\\') ".exe" else ""
+    val cmake = android.sdkDirectory.resolve("cmake/3.22.1/bin/cmake$suffix")
+    val nm = android.ndkDirectory.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty().map { it.resolve("bin/llvm-nm$suffix") }
     doLast {
         val tool = nm.first { it.canExecute() }
         val libraries = outputs.files.asFileTree.matching { include("**/*.so") }.files

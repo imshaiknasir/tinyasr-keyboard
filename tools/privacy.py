@@ -1,0 +1,27 @@
+"""Source invariants only. Inspect the merged APK separately before device tests."""
+from pathlib import Path
+import xml.etree.ElementTree as ET
+if not __debug__: raise SystemExit('Use Python without -O for privacy checks')
+app = Path(__file__).resolve().parents[1] / 'hex/android/app'
+main = app / 'src/main'
+root = ET.parse(main / 'AndroidManifest.xml')
+name = '{http://schemas.android.com/apk/res/android}name'
+node = '{http://schemas.android.com/tools}node'
+perms = {e.get(name) for e in root.findall('uses-permission') if e.get(node) != 'remove'}
+assert perms == {'android.permission.' + p for p in ('RECORD_AUDIO','VIBRATE','MODIFY_AUDIO_SETTINGS')}
+components = list(root.find('application'))
+assert {c.get(name) for c in components} == {'.LocalSetup', '.keyboard.HexKeyboard', '.HexRecognitionService'}
+assert next(c for c in components if c.get(name) == '.HexRecognitionService').get(name.replace('}name','}enabled')) == 'false'
+assert root.find('application/service').get(name.replace('}name','}permission')) == 'android.permission.BIND_INPUT_METHOD'
+assert root.find('application').get(name.replace('}name','}allowBackup')) == 'false'
+gradle = (app / 'build.gradle.kts').read_text()
+cmake = (main / 'cpp/CMakeLists.txt').read_text()
+for token in ('https://','openConnection(', 'FetchContent_Declare', 'ExternalProject_Add', 'hexFeedbackKey'):
+    assert token not in gradle + cmake, token
+pkg = main / 'java/ly/anoma/hex'
+ime = (pkg / 'keyboard/HexKeyboard.kt').read_text()
+for token in ('setPrimaryClip(', 'PersonalDictionary.add(', 'MainActivity::class'):
+    assert token not in ime
+speech = (pkg / 'speech/LocalSpeech.kt').read_text().split('internal class LocalSpeech')[1].split('/**')[0]
+assert 'TinyAsr.decode(' in speech and 'SpeechModel.' not in speech
+print('Source privacy and routing checks passed')

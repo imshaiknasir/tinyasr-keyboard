@@ -1,12 +1,14 @@
 # Fails the build if a native library imports a call that starts, replaces or traces a process, or loads a shared
 # object, or exports anything but JNI entry points.
 execute_process(COMMAND "${NM}" -D --undefined-only "${LIB}" OUTPUT_VARIABLE imports COMMAND_ERROR_IS_FATAL ANY)
+string(REPLACE "\r\n" "\n" imports "${imports}")
 foreach(name fork execlp execve prctl dlopen system)
     if(imports MATCHES " U ${name}(@|\n)")
         message(FATAL_ERROR "${LIB} imports ${name}")
     endif()
 endforeach()
 execute_process(COMMAND "${NM}" -D --defined-only "${LIB}" OUTPUT_VARIABLE exports COMMAND_ERROR_IS_FATAL ANY)
+string(REPLACE "\r\n" "\n" exports "${exports}")
 string(REGEX REPLACE "\n$" "" exports "${exports}")
 string(REPLACE "\n" ";" exports "${exports}")
 foreach(line IN LISTS exports)

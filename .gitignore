@@ -136,6 +136,8 @@ local-tinyasr
 *.pdf
 *.md
 AGENTS.md
+!/AGENTS.md
+!/README.md
 **/docs/
 **/research/
 **/reports/
@@ -220,3 +222,13 @@ AGENTS.md
 *.patch
 *.properties
 !/hex/android/gradle.properties
+
+# Only the four app notices specific to this fork are tracked in assets.
+!/hex/android/app/src/main/assets/
+/hex/android/app/src/main/assets/*
+!/hex/android/app/src/main/assets/licenses/
+/hex/android/app/src/main/assets/licenses/*
+!/hex/android/app/src/main/assets/licenses/credits.txt
+!/hex/android/app/src/main/assets/licenses/gpl-3.0.txt
+!/hex/android/app/src/main/assets/licenses/hex-mit.txt
+!/hex/android/app/src/main/assets/licenses/silero-mit.txt

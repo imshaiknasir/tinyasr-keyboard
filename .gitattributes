@@ -1,0 +1,7 @@
+# Keep scripts and reviewed checksums byte-stable on Windows checkouts.
+*.sh text eol=lf
+*.py text eol=lf
+*.sha256 text eol=lf
+*.cmake text eol=lf
+*.kts text eol=lf
+*.txt text eol=lf
