@@ -2,8 +2,12 @@ package ly.anoma.hex.keyboard
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.StateListDrawable
+import android.graphics.drawable.shapes.Shape
 import android.media.AudioManager
 import android.graphics.Rect
 import android.text.TextPaint
@@ -22,7 +26,7 @@ import kotlin.math.roundToInt
 /** One key. The whole view is its touch target; its padding places the drawn keycap (KeyRowLayout sets it). */
 internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints, description: String,
                       private val haptics: () -> Boolean, private val clickPercent: () -> Int?,
-                      private val vibrationPercent: () -> Int?, click: () -> Unit) : FrameLayout(context) {
+                      private val vibrationPercent: () -> Int?, private val role: KeyRole, click: () -> Unit) : FrameLayout(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     var label: TextView? = null
 
@@ -52,10 +56,20 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     }
     /** The keycap's colour, and its colour pressed: enter takes a theme's action colour in an action field. */
     fun fill(fill: Int, pressed: Int = paints.pressed) {
-        fun shape(c: Int) = GradientDrawable().apply { cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density; setColor(c) }
+        val style = paints.background(role, fill, pressed)
+        fun shape(c: Int) = if (style.pill) ShapeDrawable(object : Shape() {
+            override fun draw(canvas: Canvas, paint: Paint) {
+                val top = style.inset(height)
+                val radius = style.radius(width, height)
+                canvas.drawRoundRect(0f, top, width, height - top, radius, radius, paint)
+            }
+        }).apply { paint.color = c } else GradientDrawable().apply {
+            cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density
+            setColor(c)
+        }
         face.background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
-            addState(intArrayOf(), shape(fill))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(style.pressed))
+            addState(intArrayOf(), shape(style.resting))
         }
     }
 
@@ -166,8 +180,9 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
     val modifier = paints.modifier
 
 
-    fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f, click: () -> Unit): KeyCap {
-        val c = KeyCap(context, fill, paints, desc, haptics, clickPercent, vibrationPercent, click)
+    fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f,
+            role: KeyRole = KeyRole.Regular, click: () -> Unit): KeyCap {
+        val c = KeyCap(context, fill, paints, desc, haptics, clickPercent, vibrationPercent, role, click)
         c.labelSize = size; c.labelBase = labelBase
         c.label = TextView(context).apply {
             text = s; useInter(if (size >= 20f) 400 else 500)
@@ -177,8 +192,9 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
         }
         return c
     }
-    fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24): KeyCap {
-        val c = KeyCap(context, fill, paints, desc, haptics, clickPercent, vibrationPercent, click)
+    fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24,
+             role: KeyRole = KeyRole.Regular): KeyCap {
+        val c = KeyCap(context, fill, paints, desc, haptics, clickPercent, vibrationPercent, role, click)
         val image = ImageView(context).apply {
             setImageResource(res); imageTintList = ColorStateList.valueOf(tint)
         }

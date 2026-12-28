@@ -70,6 +70,15 @@ internal fun TypingPreferences.keyAppearance(uiMode: Int): KeyAppearance {
         uiMode and Configuration.UI_MODE_NIGHT_MASK)
 }
 
+/** Visual roles stay fixed when shift, the symbol page or the editor action changes the label. */
+internal enum class KeyRole { Regular, Shift, Backspace, Emoji, Mode, Enter, Space }
+
+internal data class KeyBackground(val resting: Int, val pressed: Int, val pill: Boolean = false) {
+    // Inset the paint only, leaving the hit rectangle and label measurements alone.
+    fun inset(height: Float) = if (pill) height * 0.11f else 0f
+    fun radius(width: Float, height: Float) = minOf(width, height - 2 * inset(height)) / 2
+}
+
 /** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the phone). */
 internal class KeyPaints(appearance: KeyAppearance, getColor: (Int) -> Int) {
     val color = appearance.color
@@ -82,6 +91,21 @@ internal class KeyPaints(appearance: KeyAppearance, getColor: (Int) -> Int) {
     val pressed = set?.keyPressedFill ?: getColor(R.color.pressed)
     val ink = set?.ink ?: getColor(R.color.ink)
     val quiet = set?.quiet ?: getColor(R.color.quiet)
+    val spaceInk = if (appearance.borders) quiet else ink
+    private val borders = appearance.borders
+    private val actionPill = KeyBackground(getColor(R.color.borderless_action), pressed, pill = true)
+    private val spacePill = KeyBackground(getColor(R.color.borderless_space), pressed, pill = true)
+
+    fun background(role: KeyRole, fill: Int, pressedFill: Int = pressed): KeyBackground {
+        if (borders) return KeyBackground(fill, pressedFill)
+        return when (role) {
+            KeyRole.Shift, KeyRole.Backspace, KeyRole.Emoji -> KeyBackground(Color.TRANSPARENT, pressed)
+            KeyRole.Mode, KeyRole.Enter -> actionPill
+            KeyRole.Space -> spacePill
+            KeyRole.Regular -> KeyBackground(fill, pressedFill)
+        }
+    }
+
     val popup = set?.bubbleFill ?: getColor(R.color.sheet)
     val popupRim = set?.functionHeldFill ?: getColor(R.color.modifier)
     /** A held key's chosen option: Automatic inverts it; a theme puts it on a lighter square, as on iPhone. */

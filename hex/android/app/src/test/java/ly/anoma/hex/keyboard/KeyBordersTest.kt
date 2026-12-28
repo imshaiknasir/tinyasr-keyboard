@@ -3,13 +3,16 @@ package ly.anoma.hex.keyboard
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
+import android.view.inputmethod.EditorInfo
 import java.io.File
+import kotlin.math.pow
 import javax.xml.parsers.DocumentBuilderFactory
 import ly.anoma.hex.R
 import ly.anoma.hex.typing.TypingPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -115,7 +118,92 @@ class KeyBordersTest {
         }
     }
 
-    @Test fun onlyRestingCharacterAndPunctuationFillsDisappear() {
+    @Test fun borderlessControlsKeepOnlyTheThreeRoundedFills() {
+        prefs.keyBorders = false
+        prefs.keyColors = true
+        prefs.keyColor = KeyColor.Navy
+        for (mode in listOf(light, dark)) {
+            val colors = palette(mode)
+            val paints = KeyPaints(prefs.keyAppearance(mode), colors::getValue)
+            val keyboard = colors.getValue(R.color.keyboard)
+            val pressed = colors.getValue(R.color.pressed)
+            for (role in listOf(KeyRole.Shift, KeyRole.Backspace, KeyRole.Emoji)) {
+                val fill = if (role == KeyRole.Emoji) paints.key else paints.modifier
+                assertEquals(KeyBackground(Color.TRANSPARENT, pressed), paints.background(role, fill))
+            }
+            val action = KeyBackground(colors.getValue(R.color.borderless_action), pressed, pill = true)
+            val space = KeyBackground(colors.getValue(R.color.borderless_space), pressed, pill = true)
+            assertEquals(action, paints.background(KeyRole.Mode, paints.modifier))
+            assertEquals(action, paints.background(KeyRole.Enter, paints.modifier))
+            assertEquals(space, paints.background(KeyRole.Space, paints.key))
+            assertEquals(space, paints.background(KeyRole.Space, paints.modifier)) // numeric pad
+            assertNotEquals(action.resting, space.resting)
+            for (face in listOf(action, space)) {
+                assertNotEquals(keyboard, face.resting)
+                assertNotEquals(face.resting, face.pressed)
+                assertNotEquals(Color.TRANSPARENT, face.resting)
+            }
+            assertNull(paints.action(EditorInfo.IME_ACTION_SEND))
+            assertEquals(colors.getValue(R.color.key), paints.key) // emoji search field
+            for (background in listOf(keyboard, action.resting, pressed)) {
+                assertTrue(contrast(paints.ink, background) >= 4.5)
+            }
+            assertTrue(contrast(paints.spaceInk, space.resting) >= 4.5)
+            assertTrue(contrast(paints.spaceInk, pressed) >= 4.5)
+        }
+    }
+
+    @Test fun roundedControlsScaleInsideTheFaceWithoutChangingKeyDimensions() {
+        prefs.keyBorders = false
+        val paints = KeyPaints(prefs.keyAppearance(dark), palette(dark)::getValue)
+        for (role in listOf(KeyRole.Space, KeyRole.Mode, KeyRole.Enter)) {
+            val face = paints.background(role, paints.modifier)
+            assertEquals(11f, face.inset(100f), 0.001f)
+            assertEquals(39f, face.radius(360f, 100f), 0.001f)
+            assertEquals(19.5f, face.radius(64f, 50f), 0.001f)
+            assertEquals(15f, face.radius(30f, 50f), 0.001f)
+        }
+    }
+
+    @Test fun borderedControlsRetainOriginalFillsAndThemedEnterActions() {
+        for (mode in listOf(light, dark)) {
+            val colors = palette(mode)
+            for (theme in KeyColor.entries) {
+                prefs.keyColors = true
+                prefs.keyColor = theme
+                prefs.keyBorders = false
+                prefs.keyBorders = true
+                val paints = KeyPaints(prefs.keyAppearance(mode), colors::getValue)
+                assertEquals(theme, paints.color)
+                assertEquals(paints.quiet, paints.spaceInk)
+                for (role in KeyRole.entries) {
+                    val fill = if (role == KeyRole.Space || role == KeyRole.Emoji) paints.key else paints.modifier
+                    assertEquals(KeyBackground(fill, paints.pressed), paints.background(role, fill))
+                }
+                val action = paints.action(EditorInfo.IME_ACTION_SEND)
+                assertEquals(theme.keys?.actionFill, action)
+                if (action != null) {
+                    val face = paints.background(KeyRole.Enter, action, paints.actionPressed)
+                    assertEquals(KeyBackground(action, theme.keys!!.actionPressedFill), face)
+                }
+            }
+        }
+    }
+
+    private fun contrast(first: Int, second: Int): Double {
+        fun luminance(rgb: Int): Double {
+            fun channel(shift: Int): Double {
+                val c = ((rgb ushr shift) and 255) / 255.0
+                return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+            }
+            return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        }
+        val a = luminance(first)
+        val b = luminance(second)
+        return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+    }
+
+    @Test fun characterAndPunctuationFillsDisappearWithoutChangingThePalette() {
         for (mode in listOf(light, dark)) {
             val palette = palette(mode)
             fun system(id: Int) = palette.getValue(id)
