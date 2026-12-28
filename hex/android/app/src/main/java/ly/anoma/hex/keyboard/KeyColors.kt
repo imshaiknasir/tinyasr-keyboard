@@ -1,9 +1,10 @@
 package ly.anoma.hex.keyboard
 
-import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.view.inputmethod.EditorInfo
 import ly.anoma.hex.R
+import ly.anoma.hex.typing.TypingPreferences
 
 /** Labs › Keyboard › Key colors: iPhone Hex's key themes (KeyboardTheme.swift), in the same colours so the two apps
  * match. A theme colours the keys only: every keycap, the special keys included, a pressed key, the pop-up and the
@@ -59,20 +60,33 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
     private companion object { fun opaque(rgb: Int) = rgb or 0xFF000000.toInt() }
 }
 
+/** Snapshot the resolved night mode too. The system palette can change while the preference stays Automatic. */
+internal data class KeyAppearance(val borders: Boolean, val color: KeyColor, val nightMode: Int)
+
+internal fun TypingPreferences.keyAppearance(uiMode: Int): KeyAppearance {
+    val borders = keyBorders
+    // Transparent keys need system ink on the system background. Leave the saved theme intact.
+    return KeyAppearance(borders, if (borders) drawnKeyColor else KeyColor.Automatic,
+        uiMode and Configuration.UI_MODE_NIGHT_MASK)
+}
+
 /** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the phone). */
-internal class KeyPaints(context: Context, val color: KeyColor) {
+internal class KeyPaints(appearance: KeyAppearance, getColor: (Int) -> Int) {
+    val color = appearance.color
     private val set = color.keys
-    val key = set?.keyFill ?: context.getColor(R.color.key)
+    val key = set?.keyFill ?: getColor(R.color.key)
     /** Shift, delete, ?123, enter and the other special keys: one colour with the letters under a theme, as on iPhone. */
-    val modifier = set?.keyFill ?: context.getColor(R.color.modifier)
-    val pressed = set?.keyPressedFill ?: context.getColor(R.color.pressed)
-    val ink = set?.ink ?: context.getColor(R.color.ink)
-    val quiet = set?.quiet ?: context.getColor(R.color.quiet)
-    val popup = set?.bubbleFill ?: context.getColor(R.color.sheet)
-    val popupRim = set?.functionHeldFill ?: context.getColor(R.color.modifier)
+    val modifier = set?.keyFill ?: getColor(R.color.modifier)
+    val character = if (appearance.borders) key else Color.TRANSPARENT
+    val punctuation = if (appearance.borders) modifier else Color.TRANSPARENT
+    val pressed = set?.keyPressedFill ?: getColor(R.color.pressed)
+    val ink = set?.ink ?: getColor(R.color.ink)
+    val quiet = set?.quiet ?: getColor(R.color.quiet)
+    val popup = set?.bubbleFill ?: getColor(R.color.sheet)
+    val popupRim = set?.functionHeldFill ?: getColor(R.color.modifier)
     /** A held key's chosen option: Automatic inverts it; a theme puts it on a lighter square, as on iPhone. */
-    val choice = set?.accentSelectFill ?: context.getColor(R.color.ink)
-    val choiceInk = set?.ink ?: context.getColor(R.color.page)
+    val choice = set?.accentSelectFill ?: getColor(R.color.ink)
+    val choiceInk = set?.ink ?: getColor(R.color.page)
     /** Enter in a field whose action is Send, Go, Search or Done (iPhone Hex's action keys): the theme's action
      * colour under a white symbol. Null for Automatic, whose enter key stays a special key. */
     fun action(editorAction: Int): Int? = set?.actionFill?.takeIf { isAction(editorAction) }

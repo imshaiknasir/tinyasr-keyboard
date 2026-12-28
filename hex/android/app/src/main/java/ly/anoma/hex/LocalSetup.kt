@@ -337,6 +337,7 @@ private fun HubPage(
 private fun LayoutPage(resumeTick: Int, typing: TypingPreferences) {
     var layout by remember(resumeTick) { mutableStateOf(typing.layout) }
     var height by remember(resumeTick) { mutableStateOf(typing.height) }
+    var borders by remember(resumeTick) { mutableStateOf(typing.keyBorders) }
     var hexLeft by remember(resumeTick) { mutableStateOf(typing.hexKeyLeft) }
     var currency by remember(resumeTick) { mutableStateOf(typing.localCurrency) }
     var pickLayout by remember { mutableStateOf(false) }
@@ -347,6 +348,11 @@ private fun LayoutPage(resumeTick: Int, typing: TypingPreferences) {
         ValueRow("Keyboard layout", layout?.label ?: "Device") { pickLayout = true }
         GroupDivider()
         ValueRow("Key height", "${height.percent}%") { pickHeight = true }
+        GroupDivider()
+        ToggleRow("Key borders", "Show a background behind each character key.", borders) {
+            borders = it
+            typing.keyBorders = it
+        }
         GroupDivider()
         ToggleRow("Hex key on the left", "Moves the Hex action key to the left side of the strip.", hexLeft) {
             hexLeft = it; typing.hexKeyLeft = it

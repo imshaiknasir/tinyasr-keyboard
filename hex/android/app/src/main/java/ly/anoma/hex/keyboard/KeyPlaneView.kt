@@ -57,6 +57,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         haptics = { ime.feedback.haptics }, clickPercent = { ime.feedback.clickPercent },
         vibrationPercent = { ime.feedback.vibrationPercent })
     private val ink = caps.ink
+    private val characterFill = caps.paints.character
     private val modifier = caps.modifier
     private val quiet = caps.paints.quiet
     private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -222,7 +223,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             }
             true
         }
-        comma = caps.cap(",", context.getString(R.string.keyboard_comma), modifier) { ime.engine.type(commaText(current)) }
+        comma = caps.cap(",", context.getString(R.string.keyboard_comma), caps.paints.punctuation) { ime.engine.type(commaText(current)) }
         // On the =< page the key is <, which that page's rows have no room for, so it keeps the holds the <
         // key had there. Elsewhere it is the field's mark or a comma, a plain key as before: the long click
         // is attached only while that page shows (showPage).
@@ -320,7 +321,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             }
             true
         }
-        period = caps.cap(".", context.getString(R.string.keyboard_period), modifier) { ime.engine.type(periodText(current)) }
+        period = caps.cap(".", context.getString(R.string.keyboard_period), caps.paints.punctuation) { ime.engine.type(periodText(current)) }
 
         period.setOnLongClickListener {
             host.openAccents(periodHolds(current).flatten(), it); true
@@ -342,7 +343,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         enterKey.face.addView(enterIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         repeat(KeyboardLetters.SWIFTKEY_BOTTOM.length) { i ->
             val mark = KeyboardLetters.SWIFTKEY_BOTTOM[i].toString()
-            val k = caps.cap(mark, mark) { ime.engine.type(mark) }
+            val k = caps.cap(mark, mark, characterFill) { ime.engine.type(mark) }
             typesOnLift(k, preview = { mark }, holds = { listOf(LetterFeedback.symbolHolds(mark[0])) },
                 type = { option -> if (option != null && option != mark) ime.engine.type(option) else k.performClick() })
             bottomSlides[k] = { ime.engine.type(mark) }
@@ -506,7 +507,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 }
                 // SwiftKey layout's {&= page has a Tab key, which types a tab.
                 val k = if (tab) caps.cap(context.getString(R.string.keyboard_tab_label), context.getString(R.string.keyboard_tab), modifier, 15f, click)
-                    else caps.cap(cased(c), cased(c), click = click)
+                    else caps.cap(cased(c), cased(c), characterFill, click = click)
                 row.add(k, at, width); at += width
                 if (!symbols) { letters[c] = k; caseKeys.add(c to k) }
                 val digit = if (symbols) null else page.hint(index, position)
@@ -590,7 +591,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val width = columns / digits.length
         for ((position, c) in digits.withIndex()) {
             val text = c.toString()
-            val k = caps.cap(text, text) { ime.engine.type(text) }
+            val k = caps.cap(text, text, characterFill) { ime.engine.type(text) }
             row.add(k, position * width, width)
             fun holds() = LetterFeedback.symbolHolds(c)
             if (holds().isNotEmpty()) {
@@ -629,7 +630,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     }
 
     private fun padKeyView(key: PadKey, page: KeyboardPage): KeyCap {
-        val fill = if (key.modifier) modifier else caps.key
+        val fill = if (key.modifier) modifier else characterFill
         val label = if (key.word != 0) context.getString(key.word) else key.label
         val k = when (key.action) {
             PadAction.Delete -> return newDeleteKey()

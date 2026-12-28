@@ -336,6 +336,9 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     val holdKeysMillis: Long get() = holdDelay.keys(holdDelayCustom)
     /** How long the space bar is held before its hold acts, from Android's [system] touch-and-hold delay. */
     fun holdSpaceMillis(system: Long): Long = holdDelay.space(system, holdDelayCustom)
+    var keyBorders: Boolean
+        get() = prefs.getBoolean(KEY_BORDERS, true)
+        set(value) { prefs.edit().putBoolean(KEY_BORDERS, value).apply() }
     /** Labs › Keyboard › Key colors: the keys in [keyColor]'s colours, off by default. */
     var keyColors: Boolean
         get() = prefs.getBoolean(KEY_COLORS, false)
@@ -440,6 +443,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val SILENT_KEYS = "silentKeys"
         const val KEY_VIBRATION = "keyVibration"
         const val KEY_VIBRATION_PERCENT = "keyVibrationPercent"
+        const val KEY_BORDERS = "keyBorders"
         const val KEY_COLORS = "keyColors"
         const val KEY_COLOR = "keyColor"
         const val HARDWARE_KEYBOARD = "hardwareKeyboard"
