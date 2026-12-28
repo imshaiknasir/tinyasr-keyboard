@@ -57,6 +57,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         haptics = { ime.feedback.haptics }, clickPercent = { ime.feedback.clickPercent },
         vibrationPercent = { ime.feedback.vibrationPercent })
     private val ink = caps.ink
+    private val characterFill = if (host.keyBorders) caps.key else Color.TRANSPARENT
     private val modifier = caps.modifier
     private val quiet = caps.paints.quiet
     private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -333,6 +334,11 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             ordered = { swiftKeyLetters(current) }, flicks = { swiftKeyLetters(current) },
             type = { option -> if (option != null) ime.engine.type(option) else period.performClick() })
         bottomSlides[period] = { ime.engine.type(periodText(current)) }
+        // These two character keys normally use the modifier colour.
+        if (!host.keyBorders) {
+            comma.fill(characterFill)
+            period.fill(characterFill)
+        }
         enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f, ime.engine::enter)
         enterKey.sound = AudioManager.FX_KEYPRESS_RETURN
         enterKey.textEntry = false
@@ -342,7 +348,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         enterKey.face.addView(enterIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         repeat(KeyboardLetters.SWIFTKEY_BOTTOM.length) { i ->
             val mark = KeyboardLetters.SWIFTKEY_BOTTOM[i].toString()
-            val k = caps.cap(mark, mark) { ime.engine.type(mark) }
+            val k = caps.cap(mark, mark, characterFill) { ime.engine.type(mark) }
             typesOnLift(k, preview = { mark }, holds = { listOf(LetterFeedback.symbolHolds(mark[0])) },
                 type = { option -> if (option != null && option != mark) ime.engine.type(option) else k.performClick() })
             bottomSlides[k] = { ime.engine.type(mark) }
@@ -506,7 +512,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 }
                 // SwiftKey layout's {&= page has a Tab key, which types a tab.
                 val k = if (tab) caps.cap(context.getString(R.string.keyboard_tab_label), context.getString(R.string.keyboard_tab), modifier, 15f, click)
-                    else caps.cap(cased(c), cased(c), click = click)
+                    else caps.cap(cased(c), cased(c), characterFill, click = click)
                 row.add(k, at, width); at += width
                 if (!symbols) { letters[c] = k; caseKeys.add(c to k) }
                 val digit = if (symbols) null else page.hint(index, position)
@@ -590,7 +596,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val width = columns / digits.length
         for ((position, c) in digits.withIndex()) {
             val text = c.toString()
-            val k = caps.cap(text, text) { ime.engine.type(text) }
+            val k = caps.cap(text, text, characterFill) { ime.engine.type(text) }
             row.add(k, position * width, width)
             fun holds() = LetterFeedback.symbolHolds(c)
             if (holds().isNotEmpty()) {
@@ -629,7 +635,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     }
 
     private fun padKeyView(key: PadKey, page: KeyboardPage): KeyCap {
-        val fill = if (key.modifier) modifier else caps.key
+        val fill = if (key.modifier) modifier else characterFill
         val label = if (key.word != 0) context.getString(key.word) else key.label
         val k = when (key.action) {
             PadAction.Delete -> return newDeleteKey()

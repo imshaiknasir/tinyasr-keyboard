@@ -16,8 +16,9 @@ import ly.anoma.hex.typing.Suggestion
 /** The keyboard's root view: the strip, then the keys or the Hex menu in their place. [compact] is Labs › Keyboard ›
  * Hardware keyboard: the strip alone, the keys left out, while a Bluetooth or USB keyboard is attached. */
 internal class KeyboardView(context: Context, private val ime: HexKeyboard, val compact: Boolean = false) : LinearLayout(context), KeyboardSurface {
-    /** Labs › Keyboard › Key colors as these keys were built: another choice builds a new view. */
-    val paints = KeyPaints(context, ime.feedback.drawnKeyColor)
+    val keyBorders = ime.feedback.keyBorders
+    // Transparent keys need system ink on the system background. Keep the saved theme for bordered keys.
+    val paints = KeyPaints(context, if (keyBorders) ime.feedback.drawnKeyColor else KeyColor.Automatic)
     private val feedback = LetterFeedback(this, paints)
     /** The rows' height these keys were built at (Settings › Keyboard › Height, or Labs › Keyboard › Custom height,
      * on this screen). */
@@ -75,7 +76,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
 
     /** Whether these keys are still the size Settings asks for: a new height needs a new view. */
     fun sized(share: Float) = size.share == share
-    fun colored(color: KeyColor) = paints.color == color
+    fun matchesAppearance() = keyBorders == ime.feedback.keyBorders &&
+        (!keyBorders || paints.color == ime.feedback.drawnKeyColor)
 
     override fun showPage(page: KeyboardPage) {
         keys.showPage(page)

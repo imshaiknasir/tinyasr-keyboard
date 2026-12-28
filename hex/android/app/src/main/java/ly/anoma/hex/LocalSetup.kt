@@ -70,6 +70,7 @@ class LocalSetup : Activity() {
                 recreate()
             }.show()
         }
+        toggle("Key borders", typing.keyBorders) { typing.keyBorders = it }
         toggle("Swipe typing", typing.swipe) { typing.swipe = it }
         toggle("Show swipe trail", typing.swipeTrail) { typing.swipeTrail = it }
         toggle("Delete a swiped word letter by letter", typing.swipeDeleteLetters) { typing.swipeDeleteLetters = it }
