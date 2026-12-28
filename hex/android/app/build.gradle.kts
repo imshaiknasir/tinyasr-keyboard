@@ -118,8 +118,11 @@ android {
         testInstrumentationRunner = "ly.anoma.hex.OfflineTest"
         minSdk = 31
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.2.5"
+        // CI counts first-parent commits since the last manually numbered release.
+        val offset = providers.gradleProperty("hexReleaseOffset").orNull?.toInt() ?: 0
+        require(offset in 0..999994)
+        versionCode = 8 + offset
+        versionName = "0.2.${5 + offset}"
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
         ndk { abiFilters += "arm64-v8a" }

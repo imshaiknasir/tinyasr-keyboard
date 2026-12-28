@@ -4,7 +4,9 @@ Android keyboard with offline typing and dictation based on [Hex](https://github
 
 Hex+ checks public GitHub Releases on keyboard use outside password fields, at most daily after success or hourly after failure. Only the updater uses the network. GitHub sees the IP address. Tap **Update** opposite the microphone to download, then confirm in Android. Android may first ask to allow installs from Hex+. Existing 0.2.4 users must install the first updater build manually.
 
-Publish an ARM64 `app-debug.apk` with the same package and signing certificate, a higher versionCode and a higher three-part versionName. Tag it `vX.Y.Z` or `vX.Y.Z-debug-<7–40 lowercase hex digits>`. The updater checks the newest 20 published releases including prereleases and requires GitHub’s SHA-256 digest. This is for direct distribution only.
+[Release automation](.github/workflows/release.yml) tests and builds on pushes to main. The latest successful main commit publishes a debug prerelease with the same signing certificate, `app-debug.apk` and matching detector source. Keep the 0.2.5 release assets available. The updater checks the newest 20 published releases including prereleases. Direct distribution only.
+
+Set Actions secrets `HEX_KEYSTORE_BASE64` (the existing single-key 0.2.5 keystore) and `HEX_STORE_PASSWORD`. Set `HEX_KEY_PASSWORD` only if different. Never commit signing material. Rerun failed jobs after configuring signing. For a matching local version, export `ORG_GRADLE_PROJECT_hexReleaseOffset=$(git rev-list --count --first-parent 3105439de60b543b0888216ed9c187b80a32c0ef..HEAD)` in a full clone. Each first-parent commit adds one to versionCode 8 and the patch number in 0.2.5.
 
 **A clone alone cannot build.** Use Python 3.9+, JDK 17, [Gradle 8.11.1](https://gradle.org/releases/) on PATH, cached dependencies, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018 and CMake 3.22.1. Set `ANDROID_HOME`. No wrapper or automatic downloads.
 
