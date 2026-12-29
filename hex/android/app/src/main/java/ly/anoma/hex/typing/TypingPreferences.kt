@@ -93,9 +93,9 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var pinnedEmoji: List<String>
         get() = prefs.getString(PINNED_EMOJI, null)?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
         set(value) { prefs.edit().putString(PINNED_EMOJI, value.joinToString(",")).apply() }
-    /** Labs › Keyboard › Keyboard tools: emoji, paste, settings and undo in the strip, off by default. */
+    /** Labs › Keyboard › Keyboard tools: Paste and Undo in the idle strip. Explicit opt-outs persist. */
     var keyboardTools: Boolean
-        get() = prefs.getBoolean(KEYBOARD_TOOLS, false)
+        get() = prefs.getBoolean(KEYBOARD_TOOLS, true)
         set(value) { prefs.edit().putBoolean(KEYBOARD_TOOLS, value).apply() }
     /** Labs › Keyboard › Keyboard tools between words: with Keyboard tools on, the tools take the strip's line after a
      * sentence ends, and a key at the strip's start swaps next words for them ([ly.anoma.hex.keyboard.KeyboardTools],

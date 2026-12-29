@@ -23,10 +23,15 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
      * on this screen). */
     private val size = KeySize.of(resources, ime.feedback.heightShare)
     private val transcript = VoiceDraft(context, ime::editVoice, ime::discardDraft, ime::insertDraft)
-    fun preview(value: String) = transcript.partial(value, !compact && ime.canEditVoice)
+    fun preview(value: String) {
+        transcript.partial(value)
+        strip.voiceEditable(!transcript.editing && value.isNotBlank() && ime.canEditVoice)
+    }
+    fun editPartial() = transcript.editPartial()
     fun editVoice() {
         flushRollover()
         cancelGestures()
+        strip.voiceEditable(false)
         ime.engine.editDraft(transcript)
     }
     fun reviewVoice(value: String) {
@@ -69,7 +74,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         if (compact) keys.visibility = GONE
-        menu = SpeechMenu(context, ime, strip::title, ::closeMenu).apply { visibility = GONE }
+        menu = SpeechMenu(context, ime, strip::title, ::closeMenu, ::openEmoji).apply { visibility = GONE }
         addView(menu, LayoutParams(-1, keys.menuHeight))
         status(SpeechPhase.Idle, if (compact) ime.feedback.hardwareShortcut.hint(context)
             else context.getString(R.string.keyboard_hint_hold))
@@ -89,7 +94,10 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     }
     override fun shown(slots: List<Suggestion?>, refinement: WordRefinement?) = strip.suggestions(slots, refinement)
     override fun undoDictation(shown: Boolean) = strip.undo(shown)
-    override fun toolsChanged() = strip.update()
+    override fun toolsChanged() {
+        strip.update()
+        menu.refreshTools()
+    }
     fun notice(notice: StripNotice?) = strip.notice(notice)
     /** The strip's notice showing now, if any. */
     val shownNotice get() = strip.shownNotice
@@ -116,12 +124,17 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         params.height = keys.menuHeight
         menu.layoutParams = params
     }
-    fun openMenu() {
+    fun openTools() = showMenu(tools = !ime.engine.secure)
+    fun openMenu() = showMenu(tools = false)
+    private fun showMenu(tools: Boolean) {
         if (compact || strip.recording || transcript.editing) return
         closeEmoji()
         resizeMenu()
         keys.visibility = GONE; menu.visibility = VISIBLE
-        strip.choosing = true; strip.menuOpened(); menu.home(); strip.update()
+        strip.choosing = true
+        strip.menuOpened()
+        if (tools) menu.tools() else menu.home()
+        strip.update()
     }
     fun openLanguageMenu() { openMenu(); menu.language() }
     /** The strip's Clipboard tool: the menu's Clipboard page, which going back closes. */

@@ -21,6 +21,42 @@ import org.junit.Test
 class SwipeStripTapTest {
     private val readings = listOf("hello", "help", "held")
 
+    @Test fun quickUndoRevertsOnlyAnActiveCorrection() {
+        val h = Harness()
+        h.tap("teh")
+        h.engine.space()
+        assertTrue(h.field.text.toString(), h.engine.canUndoAutocorrection)
+        h.engine.undoAutocorrection()
+        assertEquals("teh", h.field.text.toString().lowercase())
+        assertFalse(h.engine.canUndoAutocorrection)
+        h.engine.undoAutocorrection()
+        assertEquals("teh", h.field.text.toString().lowercase())
+    }
+
+    @Test fun quickActionsSkipClipboardAndEditorWhenUnavailable() {
+        for ((enabled, busy, secure) in listOf(
+            Triple(false, false, false), Triple(true, true, false), Triple(true, false, true)
+        )) {
+            assertEquals(null, KeyboardTools.actions(enabled, busy, secure,
+                clipboard = { error("clipboard queried") }, canUndo = { error("editor queried") }))
+        }
+    }
+
+    @Test fun unavailableShortcutsKeepTheirSlots() {
+        for (paste in listOf(false, true)) for (undo in listOf(false, true)) {
+            assertEquals(QuickActions(paste, undo),
+                KeyboardTools.actions(true, false, false, { paste }, { undo }))
+        }
+    }
+
+    @Test fun quickActionsRespectAnExplicitOptOut() {
+        val memory = MemoryPrefs()
+        val settings = TypingPreferences(memory)
+        assertTrue(settings.keyboardTools)
+        settings.keyboardTools = false
+        assertFalse(TypingPreferences(memory).keyboardTools)
+    }
+
     @Test fun nextWordsCanBeHiddenWithoutDisablingCompletions() {
         val h = Harness()
         h.tap("hello")

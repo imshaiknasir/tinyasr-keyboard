@@ -256,8 +256,10 @@ class HexKeyboard : InputMethodService() {
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
     @Volatile private var hasClip = false
     private val clipboardChanged = ClipboardManager.OnPrimaryClipChangedListener {
-        hasClip = clipboard?.hasPrimaryClip() == true
-        engine.clipboardChanged()
+        if (watchingClipboard && !engine.secure) {
+            hasClip = clipboard?.hasPrimaryClip() == true
+            engine.clipboardChanged()
+        }
     }
     private var viewing = false
     private var watchingClipboard = false
@@ -271,7 +273,7 @@ class HexKeyboard : InputMethodService() {
     private var shortcutDown = false
     private var shortcutHolds = false
     private fun watchClipboard() {
-        val watch = viewing && feedback.keyboardTools && bar == null
+        val watch = viewing && !engine.secure && feedback.keyboardTools && bar == null
         if (watch == watchingClipboard) return
         watchingClipboard = watch
         if (watch) {
@@ -280,6 +282,7 @@ class HexKeyboard : InputMethodService() {
         } else clipboard?.removePrimaryClipChangedListener(clipboardChanged)
     }
     internal fun hasClipboard(): Boolean {
+        if (engine.secure) return false
         if (!watchingClipboard) hasClip = clipboard?.hasPrimaryClip() == true
         return hasClip
     }
@@ -487,8 +490,13 @@ class HexKeyboard : InputMethodService() {
         // Another field never receives an old result: its dictation is kept to offer. An in-place restart on the
         // exact same editor while dictating (Compose recomposition, window resize) preserves the active dictation.
         field.started(attribute.packageName, sameField = sameEditor)
-        if (!sameEditor) { discardDraft(); capture.leave() }
+        if (!sameEditor) {
+            discardDraft()
+            capture.leave()
+            view?.let { if (it.shownNotice === microphoneNotice) it.notice(null) }
+        }
         engine.startInput(attribute, keepState = sameEditor)
+        watchClipboard()
         inField = true
     }
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -634,6 +642,10 @@ class HexKeyboard : InputMethodService() {
     }
     /** A swipe in a dictation language without a typing model types nothing: the strip names the language until typing
      * starts, a tap or its ✕ (in place of Hex Preview's update line, which comes back in the next field). */
+    private val microphoneNotice by lazy {
+        StripNotice(getString(R.string.keyboard_hint_microphone), getString(R.string.keyboard_menu_done),
+            tap = { openKeyboardSettings() }, dismiss = {})
+    }
     private var learningNotice: StripNotice? = null
     private fun clearLearningNotice() {
         if (learningNotice != null && view?.shownNotice === learningNotice) view?.notice(null)
@@ -692,7 +704,12 @@ class HexKeyboard : InputMethodService() {
         if (reviewing || (capture.hasOutstanding && preferences.reviewVoice && view?.compact == false)) return false
         if (engine.secure || currentInputConnection == null || !capture.canStart || !TinyAsr.available(this) ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            view?.status(capture.phase, idleHint())
+            val hint = idleHint()
+            if (hint == getString(R.string.keyboard_hint_microphone) && capture.phase == SpeechPhase.Idle) {
+                val keyboard = view
+                keyboard?.closeMenu()
+                if (keyboard?.shownNotice == null) keyboard?.notice(microphoneNotice)
+            } else view?.status(capture.phase, hint)
             return false
         }
         // The hardware shortcut bypasses beginVoice. A blocked shortcut keeps the failure deadline.

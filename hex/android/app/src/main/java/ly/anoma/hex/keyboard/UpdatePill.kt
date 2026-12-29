@@ -15,7 +15,7 @@ import ly.anoma.hex.updates.Transfer
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
 
-/** Fixed 76 × 30 dp, including the ring, so suggestions do not shift as the percentage grows. */
+/** Fixed 76 dp width, including the ring, so suggestions do not shift as the percentage grows. */
 internal class UpdatePill(context: Context) : TextView(context) {
     private val dp = resources.displayMetrics.density
     private val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -31,13 +31,14 @@ internal class UpdatePill(context: Context) : TextView(context) {
     init {
         useInter(600)
         gravity = Gravity.CENTER
-        setTextColor(context.getColor(R.color.ink))
+        val accent = if (dark) 0xffb5ecd9.toInt() else 0xff096148.toInt()
+        setTextColor(accent)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         isDuplicateParentStateEnabled = true
         background = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), shape(R.color.pressed))
-            addState(intArrayOf(), shape(R.color.key).apply {
-                setStroke(dp.roundToInt(), context.getColor(R.color.quiet))
+            addState(intArrayOf(), shape(R.color.keyboard).apply {
+                setStroke(dp.roundToInt(), accent)
             })
         }
         render(null)
@@ -45,7 +46,7 @@ internal class UpdatePill(context: Context) : TextView(context) {
 
     private fun shape(fill: Int) = GradientDrawable().apply {
         setColor(context.getColor(fill))
-        cornerRadius = 15f * dp
+        cornerRadius = 20f * dp
     }
 
     fun render(next: Transfer?) {

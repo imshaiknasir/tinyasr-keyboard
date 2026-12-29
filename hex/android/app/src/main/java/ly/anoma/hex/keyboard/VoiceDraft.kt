@@ -66,8 +66,8 @@ internal class VoiceDraft(context: Context, private val startEdit: () -> Boolean
         ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding(dp(12), dp(6), 0, dp(6))
     }
-    private val edit = action("Edit") {
-        if (original.isNotEmpty() && startEdit()) begin()
+    fun editPartial() {
+        if (!editing && !ready && original.isNotBlank() && startEdit()) begin()
     }
     private val field = EditText(context).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -86,7 +86,6 @@ internal class VoiceDraft(context: Context, private val startEdit: () -> Boolean
     private val preview = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(live, LayoutParams(0, -2, 1f))
-        addView(edit)
     }
     private val compare = action("Original") { swap() }
     private val actions = LinearLayout(context).apply {
@@ -106,12 +105,11 @@ internal class VoiceDraft(context: Context, private val startEdit: () -> Boolean
         addView(actions)
         clear()
     }
-    fun partial(value: String, editable: Boolean) {
+    fun partial(value: String) {
         if (ready || (editing && value.isEmpty())) return
         if (editing) update(value) else {
             original = value
             live.text = value.takeLast(72)
-            edit.visibility = if (editable) VISIBLE else GONE
             visibility = if (value.isBlank()) GONE else VISIBLE
         }
     }

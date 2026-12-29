@@ -106,11 +106,11 @@ internal data class KeyboardPage(
 internal object KeyboardMetrics {
     const val SIDE = 1.9f
     const val GAP = 5.33f
-    const val STRIP = 44.25f
+    const val STRIP = 48f
 
     const val ROW1_REACH = 2f
 
-    const val STRIP_CENTER = 21.7f
+    const val STRIP_CENTER = 24f
     const val ROW = 58.9f
     const val KEY_HEIGHT = 47f
 
@@ -123,7 +123,7 @@ internal object KeyboardMetrics {
     const val BOTTOM_LANDSCAPE = 2f
     const val CORNER = 7f
 
-    const val HEX_KEY = 42.7f
+    const val HEX_KEY = 48f
     /** The Hex key's circle when pressed or dictating, and the recording bar's height. */
     const val PILL = 34f
     const val MARK = 24f

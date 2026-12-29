@@ -17,8 +17,10 @@ import kotlin.math.roundToInt
 
 /** Stays inside the IME window; opening a choice never changes the active editor. */
 internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
-                          private val title: (String) -> Unit, private val close: () -> Unit) : ScrollView(context) {
+                          private val title: (String, Boolean) -> Unit, private val close: () -> Unit,
+                          private val emoji: () -> Unit) : ScrollView(context) {
     private enum class Page(val title: Int) {
+        Tools(R.string.quick_tools), Editing(R.string.quick_text),
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
         Morse(R.string.keyboard_menu), Feedback(R.string.keyboard_menu_feedback),
         Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard),
@@ -36,9 +38,13 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private fun onOff(on: Boolean) = s(if (on) R.string.keyboard_on else R.string.keyboard_off)
     private val chosen get() = s(R.string.keyboard_menu_chosen)
     fun home() = show(Page.Home)
+    fun tools() = show(Page.Tools)
+    fun refreshTools() {
+        if (visibility == VISIBLE && page == Page.Tools) tools()
+    }
     fun language() = show(Page.Language)
     fun accents(values: List<String>, pick: (String) -> Unit) {
-        page = Page.Accents; title(s(page.title)); body.removeAllViews(); scrollTo(0, 0)
+        page = Page.Accents; title(s(page.title), false); body.removeAllViews(); scrollTo(0, 0)
         values.forEach { v -> row(v, "") { pick(v) } }
     }
     /** Automatic with the language it dictates in now, in that language's own name ("Automatic · English"): it
@@ -49,7 +55,13 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         return (if (prefs.detectSpeech) "Detect · fallback " else "Device / layout · ") + prefs.automaticLanguage.label
     }
     /** More characters came from a key, so going back leaves the menu. */
-    fun back() { if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct) close() else home() }
+    fun back() {
+        when {
+            page == Page.Editing -> tools()
+            page == Page.Tools || page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct -> close()
+            else -> home()
+        }
+    }
     fun clipboardPage(direct: Boolean) {
         this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
     }
@@ -57,8 +69,43 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private fun show(next: Page) {
         // The Clipboard page redraws in place after a hold, Pin or Clear: it keeps its scroll.
         val again = next == Page.Clipboard && page == Page.Clipboard
-        page = next; title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
+        page = next; title(s(next.title), next == Page.Tools); body.removeAllViews(); if (!again) scrollTo(0, 0)
         when (next) {
+            Page.Tools -> {
+                if (ime.engine.secure) return home()
+                val history = ime.feedback.clipboardHistory
+                val first = toolRow()
+                tile(first, R.drawable.ic_emoji, R.string.keyboard_emoji, ime.engine.emojiAvailable) { emoji() }
+                tile(first, R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard, history,
+                    if (history) R.string.keyboard_menu_clipboard else R.string.quick_history_off) {
+                    if (ime.feedback.clipboardHistory) clipboardPage(direct = true)
+                }
+                tile(first, R.drawable.ic_paste, R.string.keyboard_tool_paste, ime.hasClipboard()) {
+                    close()
+                    ime.pasteClipboard()
+                }
+                val second = toolRow()
+                tile(second, R.drawable.ic_undo, R.string.quick_undo, ime.engine.canUndoAutocorrection, R.string.keyboard_tool_undo) {
+                    ime.engine.undoAutocorrection()
+                    close()
+                }
+                tile(second, R.drawable.ic_settings, R.string.quick_settings) { close(); ime.openKeyboardSettings() }
+                tile(second, R.drawable.ic_edit_text, R.string.quick_text) { show(Page.Editing) }
+            }
+            Page.Editing -> {
+                if (ime.engine.secure) return home()
+                fun movement(label: Int, step: Int, select: Boolean = false) = row(s(label), "") {
+                    if (!ime.engine.secure) ime.engine.cursorSlide().moveTo(step, select)
+                }
+                movement(R.string.quick_left, -1)
+                movement(R.string.quick_right, 1)
+                movement(R.string.quick_select_left, -1, true)
+                movement(R.string.quick_select_right, 1, true)
+                row(s(R.string.quick_select_all), "") {
+                    if (!ime.engine.secure) ime.currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+                    close()
+                }
+            }
             Page.Home -> {
                 // Labs › Keyboard › Clipboard history; never in a password field.
                 if (ime.feedback.clipboardHistory && !ime.engine.secure)
@@ -104,7 +151,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 }
             }
             Page.Morse -> {
-                title("Morse code")
+                title("Morse code", false)
                 body.addView(MorsePanel(context, ime, close))
             }
             Page.Accents -> Unit
@@ -117,6 +164,51 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private fun showVolumePanel() {
         context.getSystemService(AudioManager::class.java)?.adjustSuggestedStreamVolume(
             AudioManager.ADJUST_SAME, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
+    }
+
+    private fun toolRow() = LinearLayout(context).also {
+        body.addView(it, LinearLayout.LayoutParams(-1, -2, 1f))
+    }
+
+    private fun tile(parent: LinearLayout, icon: Int, label: Int, enabled: Boolean = true,
+                     description: Int = label, action: () -> Unit) {
+        val tile = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(56)
+            isFocusable = true
+            contentDescription = s(description)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(context.getColor(R.color.key))
+            }
+            addView(android.widget.ImageView(context).apply {
+                setImageResource(icon)
+                setColorFilter(context.getColor(R.color.ink))
+            }, LinearLayout.LayoutParams(dp(23), dp(23)))
+            addView(TextView(context).apply {
+                text = s(label)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(3), dp(4), dp(3), 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+                setTextColor(context.getColor(R.color.ink))
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                useInter(500)
+            })
+            isEnabled = enabled
+            alpha = if (enabled) 1f else .45f
+            setOnClickListener {
+                if (isEnabled && isShown && !ime.engine.secure) {
+                    tap(context, ime.feedback.haptics, Tap.Release, ime.feedback.vibrationPercent)
+                    action()
+                }
+            }
+        }
+        parent.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
+            setMargins(dp(4), dp(4), dp(4), dp(4))
+        })
     }
 
     private fun row(label: String, value: String, click: () -> Unit) {

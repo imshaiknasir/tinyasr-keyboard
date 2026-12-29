@@ -1,4 +1,4 @@
-Start dictation with less setup after tapping the microphone.
-Tap Edit during live dictation or turn on Review before inserting in Dictation settings.
-Choose automatic stopping after 2, 5 or 10 seconds of silence.
-Recover letter swaps, improve next-word suggestions and haptics, and check for updates while the keyboard stays open.
+Use the new Paste and Undo shortcuts to paste text or reverse an autocorrection.
+Tap the grid to open six tools, including cursor movement and text selection.
+Look for the green Update button beside the shortcuts when a release is available.
+Tap the pencil beside the waveform to edit live dictation before inserting it.

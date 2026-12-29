@@ -703,7 +703,7 @@ private fun ToolsPage(resumeTick: Int, typing: TypingPreferences) {
     }
     Spacer(Modifier.height(16.dp))
     SettingsGroup {
-        ToggleRow("Keyboard tools", "Emoji, paste, settings and undo in the strip.", tools) {
+        ToggleRow("Keyboard tools", "Show Paste and Undo when the suggestion strip is free.", tools) {
             tools = it; typing.keyboardTools = it
         }
         GroupDivider()
