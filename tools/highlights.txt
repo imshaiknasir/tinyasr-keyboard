@@ -1,4 +1,3 @@
-Use the new Paste and Undo shortcuts to paste text or reverse an autocorrection.
-Tap the grid to open six tools, including cursor movement and text selection.
-Look for the green Update button beside the shortcuts when a release is available.
-Tap the pencil beside the waveform to edit live dictation before inserting it.
+Find the APK and installation steps at the top of the GitHub README.
+Try offline dictation with a walkthrough for editing a message in airplane mode.
+Review what stays on your device and when Hex+ contacts GitHub. The keyboard is unchanged from 0.2.16.
