@@ -38,8 +38,14 @@ h2{font-size:clamp(47px,5.25vw,77px);line-height:1.02}
 .bar i:nth-child(2){background:var(--gold)}
 .bar i:nth-child(3){background:var(--mint)}
 .bar strong{position:absolute;left:50%;transform:translateX(-50%);font-weight:620;white-space:nowrap}
-.capture{background:#191c20;display:flex;align-items:end;aspect-ratio:1080/1014;border-radius:13px;overflow:hidden}
+.capture{position:relative;container-type:inline-size;background:#191c20;display:flex;align-items:end;aspect-ratio:1080/1014;border-radius:13px;overflow:hidden}
 .capture img{display:block;width:100%}
+/* Replace the pale draft baked into the top of the three editor captures. */
+.draft{display:none;position:absolute;inset:0 0 auto;height:14%;align-items:center;padding:0 3%;background:#191c20;color:#f5f6f7;font-size:max(14px,4cqw)}
+.capture img[src="assets/select.png"] ~ .select,
+.capture img[src="assets/edited.png"] ~ .edited,
+.capture img[src="assets/review.png"] ~ .review{display:flex}
+.draft mark{margin-left:.25em;padding:.05em .12em;background:#afdb83;color:#191c20}
 .player,.caption{height:70px;gap:18px;font-size:14px}
 .caption{display:grid;place-items:center;text-align:center}
 .play{background:var(--paper);font-size:14px;width:123px;padding:10px 6px;box-shadow:0 2px;border-radius:10px}

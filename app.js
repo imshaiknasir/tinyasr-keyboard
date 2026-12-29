@@ -25,7 +25,7 @@ function show(i) {
   const [file, text] = frames[i]
   img.src = 'assets/' + file + '.png'
   img.alt = 'Hex+ Android keyboard. ' + text
-  cue.textContent = poster ? 'Sample dictation · Android emulator' : text
+  cue.textContent = poster ? 'Sample dictation · Edited screenshots' : text
   range.value = i
   range.setAttribute('aria-valuetext',text)
   $('output').value = (i+1)+' / 8'
@@ -57,7 +57,7 @@ keys.forEach((button,i) => button.onclick = () => {
   keys.forEach((k,j) => k.setAttribute('aria-pressed',i===j))
   poster = true
   stop()
-  $('.bar strong').textContent = ['Voice typing','Suggestions','All tools'][i]
+  $('.bar strong').textContent = ['Illustrative demo','Suggestions','All tools'][i]
   $('.player').hidden = i !== 0
   $('.caption').hidden = i === 0
   if (i === 0) return show(3)
