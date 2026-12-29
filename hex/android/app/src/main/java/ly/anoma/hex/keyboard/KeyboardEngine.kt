@@ -375,6 +375,11 @@ internal class KeyboardEngine(
      * reading the bundled list then if it was never read. */
     fun emojiSuggestionsChanged() { word?.let { showSuggestions(it) } }
 
+    fun nextWordsChanged() {
+        if (word?.token?.isEmpty() == true && !secure && !symbols && !swiping &&
+            swiped == null && takenBack == null && selStart == selEnd) showPredictions(before())
+    }
+
     /** Labs › Keyboard › Keyboard tools (or Keyboard tools between words) changed: the strip's tools follow at once,
      * and a field with nothing before the cursor or a sentence's end before it asks for its predictions again
      * because its sentence starters depend on the labs. A word being typed, a swipe's readings and a word Delete
@@ -432,7 +437,7 @@ internal class KeyboardEngine(
         if (!feedback.autoCapitalize || layoutLanguage() == Spoken.Korean) return false
         val mask = (editor?.inputType ?: 0) and
             (InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
-        if (emojiQuery != null || secure || mask == 0) return false
+        if (localEntry || secure || mask == 0) return false
         // A field that never told us where its cursor is has no "same cursor" to keep: ask it every time.
         if (selStart < 0) return target.capsMode(mask) != 0
         if (capsCaret == selStart && capsMask == mask && capsEdits == edits) return capsAnswer
@@ -605,11 +610,14 @@ internal class KeyboardEngine(
             showWord(token, Suggestion.withEmoji(w.strip(autocorrect = false).map(::shown), emojiFor(w)),
                 if (pause) typed else null, refinement, early = pause)
             if (!pause) return
+            val revision = editRevision
+            val input = inputRevision
             val fixes = feedback.autocorrect
             val chip = object : Runnable {
                 override fun run() {
                     if (pendingChip !== this) return
                     pendingChip = null
+                    if (input != inputRevision || revision != editRevision || secure || swiping) return
                     if (word === w && w.token == token) showWord(token, Suggestion.withEmoji(w.strip(fixes, nearWords = true).map {
                         if (it.kind == Suggestion.Kind.Fix && feedback.blocked(w.decoder.model.language, token, it.text))
                             Suggestion(it.text, Suggestion.Kind.Word) else it
@@ -656,7 +664,7 @@ internal class KeyboardEngine(
      * sentence's end with Labs › Keyboard › Keyboard tools between words on too. */
     private fun showPredictions(before: String?) {
         val w = word
-        showStrip(if (w != null && before != null && !symbols && canEndWord() &&
+        showStrip(if (w != null && before != null && !localEntry && !secure && feedback.nextWordSuggestions && !symbols && canEndWord() &&
             !KeyboardTools.showsInEmptyField(feedback.keyboardTools, before) { afterOnce() } &&
             !KeyboardTools.showsAfterSentence(feedback.keyboardTools && feedback.toolsBetweenWords, before))
             w.predictions(before, capitalize = capsWanted()).map { shown(Suggestion(it, Suggestion.Kind.Next)) } else emptyList())
@@ -695,7 +703,7 @@ internal class KeyboardEngine(
      * while autocorrect is on in a word field on the letters page, never in a URL field, and never with caps lock. */
     fun likelierLetter(hit: Char, near: Map<Char, Double>, keys: Collection<Char>): Char {
         val w = word ?: return hit
-        if (emojiQuery != null || w.standIn || exactField || near.isEmpty() || symbols || shift.locked || !feedback.autocorrect || !target.connected) return hit
+        if (localEntry || w.standIn || exactField || near.isEmpty() || symbols || shift.locked || !feedback.autocorrect || !target.connected) return hit
         return w.likelierKey(hit, near, keys)
     }
     /** Shift as the keys show it: letters type capitals while it is on or held. */
@@ -703,6 +711,19 @@ internal class KeyboardEngine(
 
     /** Labs › Keyboard › Emoji search's query while its field is open: every key types into it instead of the app's
      * field, and nothing typed there is suggested, corrected, learned or remembered ([searchEmoji]). */
+    var draftInput: DraftInput? = null
+        private set
+    private val localEntry get() = emojiQuery != null || draftInput != null
+
+    fun editDraft(input: DraftInput?) {
+        if (draftInput === input) return
+        draftInput = input
+        resetTyping()
+        clearSpaces()
+        showStrip(emptyList())
+        refreshCaps(force = true)
+    }
+
     var emojiQuery: EmojiQuery? = null
         private set
 
@@ -723,6 +744,7 @@ internal class KeyboardEngine(
 
     /** While the emoji search is open, [text] goes into its query: true when it did. */
     private fun searched(text: String): Boolean {
+        draftInput?.let { it.type(text); inputDone(); return true }
         val query = emojiQuery ?: return false
         query.type(text); inputDone()
         return true
@@ -930,7 +952,7 @@ internal class KeyboardEngine(
      * dictionary knows it. Only in a field Hex may learn from that reads words with a model of its own: never a
      * password, URL or incognito field, nor a stand-in's keys. */
     private fun learn(w: TypingWord, typed: String, before: String) {
-        if (!personalAllowed || emojiQuery != null) return
+        if (!personalAllowed || localEntry) return
         val add = learnWord ?: return
         if (!LearnedWords.allowed(feedback.learnWords, secure, exactField, keyEventEditor, learnsTyping, w.standIn)) return
         val spelling = LearnedWords.candidate(typed, before, { w.decoder.model.code(it) != 0 }, w::knows,
@@ -1140,6 +1162,7 @@ internal class KeyboardEngine(
         inputDone()
     }
     fun delete() {
+        draftInput?.let { it.delete(); return }
         emojiQuery?.let { it.delete(); return }
         if (!target.connected) return
         if (composeHangul(null)) return
@@ -1188,6 +1211,7 @@ internal class KeyboardEngine(
     fun pasted() { edited(); adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList()) }
 
     fun enter() {
+        draftInput?.let { it.type("\n"); return }
         emojiQuery?.let { it.enter(); return }
         edited()
         endComposing()
@@ -1229,7 +1253,7 @@ internal class KeyboardEngine(
     /** A slide left from delete: null where it can't run (a password or TYPE_NULL field, a selection, no known
      * cursor). */
     fun deleteSlide(): DeleteSlide? {
-        if (emojiQuery != null || secure || keyEventEditor || selStart < 0 || selStart != selEnd || !target.connected) return null
+        if (localEntry || secure || keyEventEditor || selStart < 0 || selStart != selEnd || !target.connected) return null
         adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList())
         return DeleteSlide(target, selStart, target.before(2000).orEmpty())
     }
@@ -1238,7 +1262,7 @@ internal class KeyboardEngine(
      * can't be read (the lab off, a password or TYPE_NULL field, a selection, no known cursor), so the held key
      * repeats letters as before. */
     fun deleteWord(): Int {
-        if (emojiQuery != null || !feedback.deleteWords || secure || keyEventEditor || selStart < 0 || selStart != selEnd || !target.connected) return -1
+        if (localEntry || !feedback.deleteWords || secure || keyEventEditor || selStart < 0 || selStart != selEnd || !target.connected) return -1
         val before = target.before(2000) ?: return -1
         val length = DeleteSlide.wordLengths(before).firstOrNull() ?: return 0
         tracker.keyboardRemoved()
@@ -1247,7 +1271,7 @@ internal class KeyboardEngine(
     }
     /** The delete slide lifted with words selected: they go. */
     fun deleteSelection() {
-        if (emojiQuery != null || !target.connected) return
+        if (localEntry || !target.connected) return
         tracker.keyboardRemoved()
         edited(); adaptive?.forget()
         commitToTarget(""); resetTyping(); showStrip(emptyList())
@@ -1395,10 +1419,10 @@ internal class KeyboardEngine(
     /** Whether a letter touch may become a swipe now: the setting on, on the letters page of a word field
      * (not a password, email address or number, where Hex reads no words), with its typing model loaded and not
      * English's list standing in for a language without one. */
-    val swipes get() = emojiQuery == null && feedback.swipe && !secure && word?.standIn == false && !symbols && pad == null && target.connected
+    val swipes get() = !localEntry && feedback.swipe && !secure && word?.standIn == false && !symbols && pad == null && target.connected
     /** Where [swipes] would be but English's list only stands in for the dictation language's words, or the layout has
      * no model yet: a swipe types nothing, as before, and the strip says so ([swipeUnavailable]). */
-    val swipeUnreadable get() = emojiQuery == null && feedback.swipe && !secure && (word?.standIn == true || (wordField && literalLayout)) &&
+    val swipeUnreadable get() = !localEntry && feedback.swipe && !secure && (word?.standIn == true || (wordField && literalLayout)) &&
         !symbols && pad == null && target.connected
     /** The layout has keys but no typing model yet (Русский): no word is read, so taps type as tapped. */
     private var literalLayout = false

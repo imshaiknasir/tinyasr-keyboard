@@ -71,6 +71,10 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var localCurrency: Boolean
         get() = prefs.getBoolean(LOCAL_CURRENCY, false)
         set(value) { prefs.edit().putBoolean(LOCAL_CURRENCY, value).apply() }
+    var nextWordSuggestions: Boolean
+        get() = prefs.getBoolean(NEXT_WORD_SUGGESTIONS, true)
+        set(value) { prefs.edit().putBoolean(NEXT_WORD_SUGGESTIONS, value).apply() }
+
     /** Labs › Keyboard › Emoji suggestions: the word being typed's emoji in the strip, off by default. */
     var emojiSuggestions: Boolean
         get() = prefs.getBoolean(EMOJI_SUGGESTIONS, false)
@@ -400,6 +404,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val SUGGEST_SWEAR_WORDS = "suggestSwearWords"
         const val NUMBER_ROW = "numberRow"
         const val LOCAL_CURRENCY = "localCurrency"
+        const val NEXT_WORD_SUGGESTIONS = "nextWordSuggestions"
         const val EMOJI_SUGGESTIONS = "emojiSuggestions"
         const val EMOJI_SEARCH = "emojiSearch"
         const val EMOJI_FAVOURITES = "emojiFavourites"

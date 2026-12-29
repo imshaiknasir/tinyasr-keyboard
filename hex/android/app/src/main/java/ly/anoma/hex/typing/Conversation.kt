@@ -3,12 +3,15 @@ package ly.anoma.hex.typing
 /** Small offline conversational priors for phrases underrepresented in the book corpus.
  * Keep one slot for the model. These hints never change autocorrection. */
 internal object Conversation {
+    private val standalone = setOf("good", "happy", "no", "take", "see", "call", "text")
     private val cues = mapOf(
         "en" to mapOf(
-            "how are" to "you things", "how do" to "you i", "how can" to "i", "where are" to "you",
+            "how are you" to "doing today", "thank you so" to "much", "see you" to "soon tomorrow",
+            "see you later" to "today tonight", "let me know" to "if when", "on my way" to "to home",
+            "i am good" to "thanks", "how are" to "you things", "how do" to "you i", "how can" to "i", "where are" to "you",
             "what are" to "you", "what do" to "you", "what time" to "is", "are you" to "sure",
             "can you" to "please help", "could you" to "please help", "would you" to "like mind",
-            "thank you" to "so for", "thanks for" to "the", "see you" to "soon tomorrow", "talk to" to "you",
+            "thank you" to "so for", "thanks for" to "the", "talk to" to "you",
             "let me" to "know see", "let's" to "go", "i would" to "like be", "i love" to "you it",
             "i will" to "be call", "i'm" to "going sorry", "it's" to "a been", "i am" to "going not", "i don't" to "know",
             "on my" to "way own", "on the" to "way", "be right" to "back", "get back" to "to",
@@ -37,6 +40,9 @@ internal object Conversation {
         for ((phrase, words) in choices) {
             val from = end - phrase.length
             if (from < 0 || (from > 0 && !before[from - 1].isWhitespace())) continue
+            // A greeting on its own is weak evidence inside an existing sentence.
+            if (language == "en" && phrase in standalone && from > 0 &&
+                !TypingWord.startsSentence(before.substring(0, from))) continue
             if (phrase.indices.all { before[from + it].replaceQuote().equals(phrase[it], ignoreCase = true) })
                 return words
         }

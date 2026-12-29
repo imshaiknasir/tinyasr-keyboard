@@ -39,7 +39,7 @@ internal class PreferenceBackup(context: Context) {
                 ::keyBorders, ::hexKeyLeft, ::localCurrency, ::numberRow, ::letterSymbols, ::popups,
                 ::emojiSearch, ::emojiFavourites, ::keyboardTools, ::toolsBetweenWords, ::clipboardKeys,
                 ::hardwareKeyboard, ::hardwareShortcutHold, ::voiceBarFromMenu, ::voiceBarFirst,
-                ::haptics, ::slideTicks, ::holdClick, ::silentKeys, ::smartQuotes, ::emojiSuggestions)
+                ::haptics, ::slideTicks, ::holdClick, ::silentKeys, ::smartQuotes, ::nextWordSuggestions, ::emojiSuggestions)
             choice("theme", KeyboardTheme.entries.map { it.key }, { theme.key }) { theme = KeyboardTheme.from(it) }
             choice("height", KeyboardHeight.entries.map { it.key }, { height.key }) {
                 height = KeyboardHeight.of(it)
@@ -57,7 +57,8 @@ internal class PreferenceBackup(context: Context) {
             }
         }
         with(speech) {
-            flags(::clean, ::lowercase, ::endWithPeriod, ::formatLists, ::spokenPunctuation, ::signatureSameLine)
+            choice("autoStop", AutoStop.entries.map { it.name }, { autoStop.name }) { autoStop = AutoStop.valueOf(it) }
+            flags(::reviewVoice, ::clean, ::lowercase, ::endWithPeriod, ::formatLists, ::spokenPunctuation, ::signatureSameLine)
             choice("language", TinyAsr.languages.toList() + "auto", { language?.code ?: "auto" }) {
                 language = DictationLanguage.matching(it)
             }

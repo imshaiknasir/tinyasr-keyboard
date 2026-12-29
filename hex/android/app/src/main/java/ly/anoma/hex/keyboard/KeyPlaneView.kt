@@ -342,7 +342,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                     }
                     v.isPressed = true; cursorSlide = null; spaceGesture.down(x, y, e.eventTime)
                     spacePoint = KeyPoint((v.left + x).toDouble(), (bottom.top - rows.top + y).toDouble())
-                    if (!searching) postDelayed(holdSpace, ime.feedback.holdSpaceMillis(ViewConfiguration.getLongPressTimeout().toLong()))
+                    if (!searching && ime.engine.draftInput == null) postDelayed(holdSpace, ime.feedback.holdSpaceMillis(ViewConfiguration.getLongPressTimeout().toLong()))
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val idx = e.findPointerIndex(spacePointer)
@@ -350,7 +350,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                         val characters = spaceGesture.move(e.getX(idx), e.getY(idx), e.eventTime)
                         if (!spaceGesture.still) removeCallbacks(holdSpace)
                         // After a hold the trackpad starts at the first whole character, not on a drift under one.
-                        if (characters != null && !searching && (characters != 0 || cursorSlide != null)) {
+                        if (characters != null && !searching && ime.engine.draftInput == null && (characters != 0 || cursorSlide != null)) {
                             val moved = (cursorSlide ?: ime.engine.cursorSlide().also { cursorSlide = it }).moveTo(characters, spaceGesture.selecting)
                             if (moved) slideTick()
                         }

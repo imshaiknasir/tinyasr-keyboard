@@ -32,6 +32,11 @@ internal fun interval(success: Boolean) = if (success) 3_600_000L else 900_000L
 internal fun checkDue(now: Long, last: Long, success: Boolean): Boolean =
     last == 0L || now < last || now - last >= interval(success)
 
+// Re-evaluate a changed manual-check result or clock within a minute. Only
+// checkDue authorizes a request. Never spin while a check is in progress.
+internal fun nextCheckDelay(now: Long, last: Long, success: Boolean): Long =
+    if (checkDue(now, last, success)) 60_000L else minOf(60_000L, interval(success) - (now - last))
+
 internal fun Release.copyVerified(input: InputStream, output: OutputStream,
                                   checkActive: () -> Unit, progress: (Int) -> Unit) {
     val hash = MessageDigest.getInstance("SHA-256")

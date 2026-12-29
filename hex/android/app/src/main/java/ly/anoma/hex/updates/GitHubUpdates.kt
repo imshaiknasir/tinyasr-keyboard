@@ -34,6 +34,8 @@ internal object GitHubUpdates {
     val latestRelease = releases.asStateFlow()
     val available get() = releases.value?.takeIf { it.eligible(BuildConfig.VERSION_NAME) }
 
+    fun nextWakeDelay() = nextCheckDelay(System.currentTimeMillis(), lastAttempt, success)
+
     fun check(context: Context, force: Boolean = false) {
         if (context.packageName != "ly.anoma.hex.local" || checking) return
         val now = System.currentTimeMillis()

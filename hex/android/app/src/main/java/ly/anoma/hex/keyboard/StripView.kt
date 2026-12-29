@@ -651,6 +651,20 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         hexKey.isPressed = false
     }
 
+    // Keep the deadline alive only while the keyboard is visible. A wakeup checks
+    // the clock locally. Settings and all keyboard windows share one network throttle.
+    private var checkTimer: Job? = null
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        checkTimer?.cancel()
+        checkTimer = if (!isVisible) null else CoroutineScope(Dispatchers.Main.immediate).launch {
+            while (isActive) {
+                delay(GitHubUpdates.nextWakeDelay())
+                if (isShown && ime.isInputViewShown && !ime.engine.secure) GitHubUpdates.check(context)
+            }
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         updateObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
@@ -680,6 +694,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     }
 
     override fun onDetachedFromWindow() {
+        checkTimer?.cancel()
+        checkTimer = null
         updateObserver?.cancel()
         updateObserver = null
         removeCallbacks(copyExpired)

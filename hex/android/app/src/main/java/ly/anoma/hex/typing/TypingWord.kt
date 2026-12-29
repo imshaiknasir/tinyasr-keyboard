@@ -134,15 +134,22 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
     fun predictions(before: String, capitalize: Boolean? = null): List<String> {
         if (standIn) return emptyList()
         val text = if (endsBareWord(before)) "$before " else before
+        val sentence = startsSentence(text)
+        val upper = addsCapitals && (capitalize ?: sentence)
+        val out = ArrayList<String>(3)
+        fun append(word: String) {
+            if (out.size == 3 || out.any { it.equals(word, ignoreCase = true) }) return
+            out.add(if (upper) word.replaceFirstChar { it.uppercase() } else if (addsCapitals) displayed(word) else word.lowercase())
+        }
         val words = when {
-            startsSentence(text) -> sentenceStarters[model.language]
+            sentence -> sentenceStarters[model.language]
             !text.last().isWhitespace() -> return emptyList()
-            text.dropLast(1).lastOrNull()?.let { it in midSentenceMarks } == true -> clauseStarters[model.language]
+            text.getOrNull(text.lastIndex - 1)?.let { it in midSentenceMarks } == true -> clauseStarters[model.language]
             else -> {
                 val finished = currentToken(text.dropLast(1)) ?: return emptyList()
                 val previous = lookup(finished.lowercase())
                 val index = model.context(previous)
-                val next = model.nextWords(index, suggestSwearWords)
+                val next = model.nextWords(index, suggestSwearWords, fill = false)
                 val cues = Conversation.candidates(model.language, text, previous)
                 // Avoid immediate echoes such as "can you can" in the model and fallback lists.
                 val priorEnd = text.length - finished.length - 2
@@ -151,28 +158,21 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
                     return start >= 0 && text[priorEnd] == ' ' && (start == 0 || text[start - 1].isWhitespace()) &&
                         text.regionMatches(start, word, 0, word.length, ignoreCase = true)
                 }
-                buildList(3) {
-                    fun offer(word: String) {
-                        val lower = word.lowercase()
-                        if (lower != previous && !model.neverSuggest.blocks(lower, suggestSwearWords, index) &&
-                            none { it.equals(word, ignoreCase = true) }) add(word)
-                    }
-                    for (cue in cues) offer(cue)
-                    for (word in next) if (size < 3 && !repeats(word)) offer(word)
-                    if (size < 3) for (word in commonWords[model.language].orEmpty()) {
-                        if (!repeats(word)) offer(word)
-                        if (size == 3) break
-                    }
+                fun offer(word: String) {
+                    if (out.size == 3 || repeats(word)) return
+                    val lower = word.lowercase()
+                    if (lower != previous && !model.neverSuggest.blocks(lower, suggestSwearWords, index)) append(word)
                 }
+                for (cue in cues) offer(cue)
+                for (word in next) offer(word)
+                if (out.size < 3) for (word in commonWords[model.language].orEmpty()) {
+                    offer(word)
+                    if (out.size == 3) break
+                }
+                return out
             }
-        }.orEmpty()
-        val upper = addsCapitals && (capitalize ?: startsSentence(text))
-        val out = ArrayList<String>(3)
-        for (w in words) {
-            val shown = if (upper) w.replaceFirstChar { it.uppercase() } else if (addsCapitals) displayed(w) else w.lowercase()
-            if (out.none { it.equals(shown, ignoreCase = true) }) out.add(shown)
-            if (out.size == 3) break
         }
+        for (word in words.orEmpty()) append(word)
         return out
     }
 
@@ -284,6 +284,9 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         }
         val completions = if (!standIn && pool.size < size)
             model.completionsAfter(lower, previous, suggestSwearWords) else null
+        val swapped = if (completions != null && completions.isEmpty() && pool.isEmpty() && !showTyped && !protected())
+            model.swappedCompletion(lower, previous, suggestSwearWords) else null
+        if (swapped != null) add(shown(swapped))
         var cursor = 0
         fun complete(limit: Int) {
             if (completions == null) return
@@ -302,7 +305,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         if (pool.isEmpty()) return listOf(typed)
         val first = if (fix != null) Suggestion(fix, Suggestion.Kind.Fix) else Suggestion(pool[0], Suggestion.Kind.Word)
         val words = listOf(first) + pool.drop(1).map { Suggestion(it, Suggestion.Kind.Word) }
-        return if (showTyped) listOf(typed) + words else words
+        return if (showTyped || swapped != null) listOf(typed) + words.take(Suggestion.SLOTS - 1) else words
     }
 
     // A candidate cased as the word was typed, with the capital the strip shows for names and brand spellings.

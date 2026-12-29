@@ -11,6 +11,43 @@ import org.junit.Test
 
 /** Run the main-thread ticket transitions with synthetic results, without a recorder or decoder. */
 class MicCaptureCompletionTest {
+    @Test fun silenceUsesSelectedDelayAndResetsAfterResumedSpeech() {
+        assertNull(AutoStop.Off.endpoint())
+        for (setting in listOf(AutoStop.Short, AutoStop.Medium, AutoStop.Long)) {
+            val end = requireNotNull(setting.endpoint())
+            val edges = SpeechEdges()
+            var count = 0L
+            fun frame(rms: Double): Boolean {
+                count += 640
+                return end.reached(edges, count, 640, rms)
+            }
+            repeat(20) { assertTrue(!frame(.001)) }
+            repeat(6) { assertTrue(!frame(.05)) }
+            repeat(setting.seconds * 25 - 1) { assertTrue(!frame(.001)) }
+            repeat(5) { assertTrue(!frame(.04)) }
+            repeat(setting.seconds * 25 - 1) { assertTrue(!frame(.001)) }
+            assertTrue(frame(.001))
+        }
+    }
+
+    @Test fun knockDoesNotArmAutoStopAndInitialSilenceTimesOut() {
+        val end = VoiceEndpoint(16_000)
+        repeat(375) { frame ->
+            val stop = end.ended(frame * 640L, 640, if (frame in 20..21) .08 else .0002, 2000, 15000)
+            assertEquals(frame == 374, stop)
+        }
+    }
+
+    @Test fun recognizerKeepsItsOwnFixedDeadlines() {
+        val end = SpeechEnd(600, 2000)
+        val edges = SpeechEdges()
+        assertTrue(!end.reached(edges, 31999))
+        assertTrue(end.reached(edges, 32000))
+        edges.block(0, 1920, true)
+        assertTrue(!end.reached(edges, 11519))
+        assertTrue(end.reached(edges, 11520))
+    }
+
     private val options = SpeechOptions(Style.Verbatim, DictationLanguage.English, false, false)
     private val inserts = mutableListOf<Pair<Int, String>>()
     private val delivered = mutableListOf<Ticket>()

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.text.selection.SelectionContainer
 import ly.anoma.hex.updates.REPOSITORY
+import ly.anoma.hex.speech.AutoStop
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
@@ -573,6 +574,15 @@ private fun DictationPage(
         NoteCard("Local TinyASR files unavailable.")
         return
     }
+    var autoStop by remember(resumeTick) { mutableStateOf(speech.autoStop) }
+    var chooseStop by remember { mutableStateOf(false) }
+    var reviewVoice by remember(resumeTick) { mutableStateOf(speech.reviewVoice) }
+    val delays = AutoStop.entries.map { if (it == AutoStop.Off) "Off" else "${it.seconds} seconds" }
+    if (chooseStop) ChoiceDialog("Stop after silence", delays, autoStop.ordinal, { chooseStop = false }) {
+        autoStop = AutoStop.entries[it]
+        speech.autoStop = autoStop
+        chooseStop = false
+    }
     var detect by remember(resumeTick) { mutableStateOf(speech.detectSpeech) }
     var clean by remember(resumeTick) { mutableStateOf(speech.clean) }
     var learnFixes by remember(resumeTick) { mutableStateOf(speech.learnFixes) }
@@ -603,6 +613,17 @@ private fun DictationPage(
             detect,
         ) { detect = it; speech.detectSpeech = it }
     }
+    Spacer(Modifier.height(16.dp))
+    SectionLabel("Keyboard dictation")
+    SettingsGroup {
+        ValueRow("Stop after silence", delays[autoStop.ordinal]) { chooseStop = true }
+        GroupDivider()
+        ToggleRow("Review before inserting", "On the full keyboard, edit the draft before sending it to the text field. You can also tap Edit while speaking.", reviewVoice) {
+            reviewVoice = it
+            speech.reviewVoice = it
+        }
+    }
+    if (autoStop != AutoStop.Off) NoteCard("Stops after ${autoStop.seconds} seconds of quiet following speech, or after 15 seconds if no speech is detected.")
     Spacer(Modifier.height(16.dp))
     SectionLabel("Cleanup & formatting")
     SettingsGroup {

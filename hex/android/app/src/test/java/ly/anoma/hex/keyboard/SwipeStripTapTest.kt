@@ -21,6 +21,66 @@ import org.junit.Test
 class SwipeStripTapTest {
     private val readings = listOf("hello", "help", "held")
 
+    @Test fun nextWordsCanBeHiddenWithoutDisablingCompletions() {
+        val h = Harness()
+        h.tap("hello")
+        h.engine.space()
+        assertTrue(h.strip.slots.any { it?.kind == Suggestion.Kind.Next })
+        h.prefs.nextWordSuggestions = false
+        h.engine.nextWordsChanged()
+        assertTrue(h.strip.slots.all { it == null })
+        h.tap("wor")
+        assertTrue(h.strip.slots.any { it?.kind == Suggestion.Kind.Word })
+        h.engine.space()
+        assertTrue(h.strip.slots.all { it == null })
+        h.prefs.nextWordSuggestions = true
+        h.engine.nextWordsChanged()
+        assertTrue(h.strip.slots.any { it?.kind == Suggestion.Kind.Next })
+    }
+
+    @Test fun editablePreviewKeepsKeysAndDeletesOutOfTheApp() {
+        val h = Harness()
+        val local = StringBuilder()
+        h.engine.editDraft(object : DraftInput {
+            override fun type(value: String) { local.append(value) }
+            override fun delete() { if (local.isNotEmpty()) local.deleteAt(local.lastIndex) }
+        })
+        h.tap("hello")
+        h.engine.space()
+        h.engine.type("x")
+        h.engine.delete()
+        h.engine.enter()
+        assertEquals("hello \n", local.toString().lowercase())
+        assertFalse(h.engine.swipes)
+        assertEquals("", h.field.text.toString())
+        h.engine.editDraft(null)
+        h.tap("a")
+        assertEquals("a", h.field.text.toString().lowercase())
+    }
+
+    @Test fun editSurvivesNewAudioAndConflictingFinals() {
+        assertEquals("call Ana today", mergeTranscript("call Anna", "call Ana", "call Anna today"))
+        assertEquals("call Ana today.", mergeTranscript("call Anna", "call Ana", "Call Anna today."))
+        assertEquals("go home", mergeTranscript("go now", "go now", "go home"))
+        assertEquals("call Ana", mergeTranscript("call Anna", "call Ana", "cancel it"))
+        assertEquals("", mergeTranscript("stop", "", "Stop."))
+    }
+
+    @Test fun overlappingPressSuppressesOnlyTheOldRelease() {
+        val ticks = ReleaseTicks()
+        ticks.pressed(100)
+        assertTrue(ticks.allow(100, 320))
+        ticks.pressed(310)
+        assertFalse(ticks.allow(100, 320))
+        assertTrue(ticks.allow(310, 510))
+    }
+
+    @Test fun customTicksAreSofterThanPressesAndScaleIsBounded() {
+        assertEquals(1f, KeyVibration.scale(Tap.Press, 101), 0.001f)
+        assertEquals(0.05f, KeyVibration.scale(Tap.Press, 0), 0.001f)
+        assertTrue(KeyVibration.scale(Tap.Release, 80) < KeyVibration.scale(Tap.Press, 80))
+    }
+
     @Test fun liveCentreAndSidePreviewsAreDisplayOnlyDuringASwipe() {
         val h = Harness()
         assertNotNull(h.engine.beginSwipe())

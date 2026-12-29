@@ -7,6 +7,13 @@ import java.net.URI
 class ReleaseTest {
     private val apk = Release("v0.2.10-debug-39ac29b", "a".repeat(64), 130000000)
 
+    @Test fun continuousUseWakesAtTheDeadlineWithoutBusyPolling() {
+        assertEquals(60_000L, nextCheckDelay(0, 0, false))
+        assertEquals(3L, nextCheckDelay(3_599_998, 1, true))
+        assertEquals(2L, nextCheckDelay(899_999, 1, false))
+        assertEquals(60_000L, nextCheckDelay(3_600_001, 1, true))
+    }
+
     @Test fun publishedChannelUsesNumericVersions() {
         assertTrue(apk.eligible("0.2.9"))
         assertTrue(apk.copy(tag = "v1.0.0").eligible("0.99.99"))

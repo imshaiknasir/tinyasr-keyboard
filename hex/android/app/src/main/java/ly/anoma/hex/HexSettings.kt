@@ -197,6 +197,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var forgetting by remember { mutableStateOf(false) }
     val english = ModelStore.english.state.collectAsState().value
     var signatureDraft by remember { mutableStateOf(speech.signatureText) }
+    val nextWordSuggestions = remember(revision) { typing.nextWordSuggestions }
     val emojiSuggestions = remember(revision) { typing.emojiSuggestions }
     val emojiSearch = remember(revision) { typing.emojiSearch }
     val emojiFavourites = remember(revision) { typing.emojiFavourites }
@@ -625,6 +626,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 Toggle(stringResource(R.string.local_currency), stringResource(R.string.local_currency_detail),
                                     localCurrency) { typing.localCurrency = it }
+                                Rule()
+                                Toggle(stringResource(R.string.next_word_suggestions), stringResource(R.string.next_word_suggestions_detail),
+                                    nextWordSuggestions) { typing.nextWordSuggestions = it }
                                 Rule()
                                 Toggle(stringResource(R.string.emoji_suggestions), stringResource(R.string.emoji_suggestions_detail),
                                     emojiSuggestions) { typing.emojiSuggestions = it }

@@ -127,13 +127,16 @@ internal class TypingModel private constructor(private val data: ByteBuffer, val
     }
 
     @Synchronized fun nextWords(previous: Int, swears: Boolean, fill: Boolean = true): List<String> {
-        if (previous < 0) return completions("", swears, previous).map { text(it) }
+        if (previous < 0) return if (fill) completions("", swears, previous).map { text(it) } else emptyList()
         val best = followers.getOrPut(if (swears) previous else previous.inv()) {
             val top = TopWords()
             val context = neverSuggest.restrictedContext(previous)
             for (at in int(rows + 4 * previous) until int(rows + 4 * (previous + 1))) {
                 val word = int(seconds + 4 * at)
-                val rank = u8(bi + at) * 256 + frequencyCost(word)
+                val frequency = frequencyCost(word)
+                val cost = u8(bi + at)
+                if (cost >= frequency + 7) continue
+                val rank = cost * 256 + frequency
                 if (word != previous && top.accepts(rank) && !neverSuggest.blocks(word, swears, context))
                     top.offer(word, rank)
             }
@@ -199,6 +202,39 @@ internal class TypingModel private constructor(private val data: ByteBuffer, val
         }
         return top.ids()
     }
+    /** Try one adjacent swap only on a dictionary miss. Bound the work per keystroke,
+     * keep exact spellings ahead of longer continuations, and never modify the token. */
+    fun swappedCompletion(prefix: String, previous: Int, swears: Boolean): String? {
+        if (prefix.length !in 4..12 || !prefix.all { it.isLetter() }) return null
+        var best = -1
+        var bestCost = Double.POSITIVE_INFINITY
+        val letters = prefix.toCharArray()
+        for (i in 1 until letters.size) {
+            if (letters[i] == letters[i - 1]) continue
+            letters[i - 1] = prefix[i]
+            letters[i] = prefix[i - 1]
+            val candidate = letters.concatToString()
+            letters[i - 1] = prefix[i - 1]
+            letters[i] = prefix[i]
+            val exact = index(candidate)
+            if (exact >= 0 && !neverSuggest.blocks(exact, swears, previous)) {
+                val cost = languageCost(previous, exact)
+                if (best < 0 || length(best) > prefix.length || cost < bestCost) {
+                    best = exact
+                    bestCost = cost
+                }
+            } else if (best < 0 || length(best) > prefix.length) {
+                val word = completionsAfter(candidate, previous, swears).firstOrNull() ?: continue
+                val cost = languageCost(previous, word)
+                if (cost < bestCost) {
+                    best = word
+                    bestCost = cost
+                }
+            }
+        }
+        return if (best < 0) null else text(best)
+    }
+
     // exp(-cost) for each stored unigram cost byte (cost = byte / 8 nats).
     private val frequency = DoubleArray(256) { kotlin.math.exp(-it / 8.0) }
     @Volatile private var wordStart: DoubleArray? = null

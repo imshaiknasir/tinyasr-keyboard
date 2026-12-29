@@ -1,3 +1,4 @@
-Feel a light tick when using toolbar buttons or picking a word, with Haptics enabled.
-See context-aware completions beyond the first three letters.
-Get quicker next-word suggestions and common conversational phrases in seven languages.
+Start dictation with less setup after tapping the microphone.
+Tap Edit during live dictation or turn on Review before inserting in Dictation settings.
+Choose automatic stopping after 2, 5 or 10 seconds of silence.
+Recover letter swaps, improve next-word suggestions and haptics, and check for updates while the keyboard stays open.

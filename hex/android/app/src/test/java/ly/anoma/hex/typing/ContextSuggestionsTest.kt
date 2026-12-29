@@ -8,6 +8,29 @@ class ContextSuggestionsTest {
     private fun model(language: String) =
         TypingModel.file(File("src/main/assets/typing/$language.hextm"), language)
 
+    @Test fun swappedLettersRecoverWithoutChangingTheLiteral() {
+        val word = TypingWord(SpatialDecoder(model("en")), false)
+        for ((input, expected) in listOf("keybaor" to "keyboard", "messgae" to "message", "Keybaor" to "Keyboard")) {
+            word.reset()
+            word.explicit(input)
+            val suggestions = word.strip(false)
+            assertTrue("$input $suggestions", suggestions.any { it.kind == Suggestion.Kind.Word && it.text == expected })
+            assertEquals(input, word.token)
+            assertEquals(Suggestion(input, Suggestion.Kind.Typed), suggestions.first())
+            assertFalse(suggestions.any { it.kind == Suggestion.Kind.Fix })
+        }
+    }
+
+    @Test fun longerContextWinsAndGreetingsRespectSentences() {
+        val word = TypingWord(SpatialDecoder(model("en")), false)
+        assertEquals("doing", word.predictions("How are you ").first())
+        assertEquals("much", word.predictions("Thank you so ").first())
+        assertEquals("if", word.predictions("Please let me know ").first())
+        assertFalse("morning" in word.predictions("This is good "))
+        assertEquals("morning", word.predictions("Hello! Good ").first())
+        assertTrue(Conversation.candidates("en", "There is no ", "no").isEmpty())
+    }
+
     @Test fun shortlistMatchesExhaustiveRanking() {
         val m = model("en")
         val words = List(m.words) { m.text(it) }

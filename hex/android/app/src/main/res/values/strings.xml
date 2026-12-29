@@ -195,6 +195,8 @@
     <string name="learn_fixes_cancel">Cancel</string>
     <string name="labs_output">Output</string>
     <string name="labs_keyboard">Keyboard</string>
+    <string name="next_word_suggestions">Next-word suggestions</string>
+    <string name="next_word_suggestions_detail">Suggest words between words and at the start of a sentence. Turning this off keeps completions while typing.</string>
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_detail">Show an emoji for the English word you type, such as 😊 for “smile”</string>
     <string name="signature">Signature</string>

@@ -247,10 +247,10 @@ class VoiceBarMeterTest {
         assertFalse(bar.contains("statusText.text = partial"))
         assertTrue(voiceBarMeter(SpeechPhase.Listening).visible)
         assertTrue(voiceBarMeter(SpeechPhase.Transcribing).visible)
-        assertTrue(File("src/main/java/ly/anoma/hex/keyboard/KeyboardView.kt").readText()
-            .contains("transcript.text = value.takeLast(72)"))
-        assertTrue(File("src/main/java/ly/anoma/hex/keyboard/KeyboardView.kt").readText()
-            .contains("setLines(2)"))
+        assertTrue(File("src/main/java/ly/anoma/hex/keyboard/VoiceDraft.kt").readText()
+            .contains("live.text = value.takeLast(72)"))
+        assertTrue(File("src/main/java/ly/anoma/hex/keyboard/VoiceDraft.kt").readText()
+            .contains("maxLines = 2"))
         assertTrue(bar.contains("setLines(2)"))
     }
 

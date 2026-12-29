@@ -57,7 +57,12 @@ internal class SpeechEdges(private val rate: Int = 16_000) {
 
 /** Labs › Dictation › Speech recognizer for apps: a recording nobody stops with ✓ ends by itself [quietMs] after
  * the speech ([SpeechEdges]) ends, or [waitMs] in when no speech came by then. */
-internal class SpeechEnd(private val quietMs: Int, private val waitMs: Int, private val rate: Int = 16_000) {
+internal class SpeechEnd(private val quietMs: Int, private val waitMs: Int, private val rate: Int = 16_000,
+                         adaptive: Boolean = false) {
+    private val endpoint = if (adaptive) VoiceEndpoint(rate) else null
+    fun reached(edges: SpeechEdges, count: Long, n: Int, rms: Double) =
+        endpoint?.ended(count - n, n, rms, quietMs, waitMs) ?: reached(edges, count.toInt())
+
     /** Whether a recording [count] samples long, its speech where [edges] puts it, has ended. */
     fun reached(edges: SpeechEdges, count: Int) =
         if (edges.first < 0) count >= rate.toLong() * waitMs / 1000
@@ -241,6 +246,29 @@ internal class MicCapture(
         private set
     /** Whether a new dictation can start: nothing holds the microphone. */
     val canStart get() = active == null
+    val canEdit get() = phase == SpeechPhase.Listening && active?.left == false && queue.oldest == null
+
+    // These are format metadata, never an AudioRecord, audio focus or a device route.
+    // Resolve them on the worker before a tap, even on a cold keyboard.
+    private val format by lazy {
+        AudioFormat.Builder().setSampleRate(16_000).setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
+    }
+    private var bufferBytes = 0
+    private fun bufferSize(): Int {
+        if (bufferBytes <= 0) bufferBytes = AudioRecord.getMinBufferSize(16_000,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        return bufferBytes
+    }
+    private var prepared = false
+    fun prepareKeyboard() {
+        if (prepared || place != DictationPlace.Keyboard) return
+        prepared = true
+        recorder.execute { runCatching { format; bufferSize() } }
+        transcriber.execute { TinyAsr.available(context) }
+        DictationSounds.prepare(context)
+    }
+
     /** During insert the delivered ticket has left the queue, but phase is still awaiting publication. */
     val hasOutstanding get() = queue.hasOutstanding(active)
 
@@ -253,7 +281,6 @@ internal class MicCapture(
         if (measureTime) ticket.usageStartNs = System.nanoTime()
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
         active = ticket
-        publish(SpeechPhase.Opening)
         // The model loads while the person speaks, not after they let go.
         transcriber.execute {
             try {
@@ -269,6 +296,9 @@ internal class MicCapture(
                 complete(ticket, "Microphone unavailable. Try again.", failed = true)
             }
         }
+        // Dispatch both workers before redrawing the IME. Listening and completion
+        // are posted back to this thread and cannot overtake Opening.
+        publish(SpeechPhase.Opening)
     }
 
     /** ✓, a hold's release, or the keyboard hiding with its field still there: the microphone stops now and what
@@ -414,7 +444,7 @@ internal class MicCapture(
         if (ticket.cancelled) return
         val rate = 16_000
         val block = rate / 25
-        val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val minBuffer = bufferSize()
         check(minBuffer > 0)
         val pcm = ShortArray(block)
         val audioManager = context.getSystemService(AudioManager::class.java)
@@ -430,8 +460,7 @@ internal class MicCapture(
         val record = AudioRecord.Builder()
             .apply { ticket.audio?.let { setContext(it) } }
             .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+            .setAudioFormat(format)
             // Two seconds, so the reader can fall behind while an earlier dictation transcribes.
             .setBufferSizeInBytes(maxOf(minBuffer, rate * 2 * 2)).build()
         var count = 0L
@@ -520,7 +549,7 @@ internal class MicCapture(
                         main.post { if (active === ticket && !ticket.cancelled) speaking() }
                     }
                     // The speech ended: stopped as with ✓, which Diagnostics' last dictation counts it as.
-                    if (end.reached(edges, count.toInt())) { if (ticket.tickAt == 0L) ticket.tickAt = System.nanoTime(); break }
+                    if (skip == 0 && end.reached(edges, count, n, rms)) { if (ticket.tickAt == 0L) ticket.tickAt = System.nanoTime(); break }
                 }
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastUpdate >= 75) {

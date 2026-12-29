@@ -225,6 +225,7 @@ class HexKeyboard : InputMethodService() {
         // Labs › Keyboard › Arabic layout: turning it on or off draws العربية's keys, or the layout it falls back to.
         if (key == TypingPreferences.ARABIC_LAYOUT || key == TypingPreferences.KOREAN_LAYOUT) engine.configureTyping()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
+        if (key == TypingPreferences.NEXT_WORD_SUGGESTIONS) engine.nextWordsChanged()
         if (key == TypingPreferences.EMOJI_SUGGESTIONS) engine.emojiSuggestionsChanged()
         if (key == TypingPreferences.KEYBOARD_TOOLS) { engine.keyboardToolsChanged(); watchClipboard() }
         if (key == TypingPreferences.TOOLS_BETWEEN_WORDS) engine.keyboardToolsChanged()
@@ -405,6 +406,7 @@ class HexKeyboard : InputMethodService() {
 
     /** The bar for the voice subtype with the lab on, or the collapsed bar, else the full keyboard. */
     private fun inputView(): View {
+        discardDraft()
         val colors = palette()
         matchNavigationBar(colors)
         val kind = barKind()
@@ -485,12 +487,14 @@ class HexKeyboard : InputMethodService() {
         // Another field never receives an old result: its dictation is kept to offer. An in-place restart on the
         // exact same editor while dictating (Compose recomposition, window resize) preserves the active dictation.
         field.started(attribute.packageName, sameField = sameEditor)
-        if (!sameEditor) capture.leave()
+        if (!sameEditor) { discardDraft(); capture.leave() }
         engine.startInput(attribute, keepState = sameEditor)
         inField = true
     }
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (!engine.secure && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            capture.prepareKeyboard()
         matchNavigationBar()
         expireClips()
         // A subtype or lab change may have arrived while no view existed: it shows the right one.
@@ -652,7 +656,40 @@ class HexKeyboard : InputMethodService() {
         view?.notice(StripNotice(getString(R.string.keyboard_note_swipe, language), getString(R.string.keyboard_note_dismiss),
             tap = {}, dismiss = {}))
     }
+    private data class Review(val field: Int, val heard: String, val options: SpeechOptions, val elapsed: Long)
+    private var reviewing = false
+    private var finalReview: Review? = null
+    internal val canEditVoice get() = capture.canEdit && !engine.secure && view?.compact == false
+
+    internal fun editVoice(): Boolean {
+        if (!canEditVoice) return false
+        reviewing = true
+        view?.editVoice()
+        return true
+    }
+
+    internal fun discardDraft() {
+        if (!reviewing) return
+        reviewing = false
+        finalReview = null
+        view?.clearVoice()
+        if (capture.hasOutstanding) capture.cancel()
+    }
+
+    internal fun insertDraft(text: String) {
+        val result = finalReview ?: return
+        if (text.isBlank()) return
+        if (!field.takes(result.field, currentInputConnection != null, engine.secure)) {
+            discardDraft()
+            return
+        }
+        finalReview = null
+        if (insertSpoken(text, result.heard, result.options, result.elapsed)) discardDraft()
+        else finalReview = result
+    }
+
     internal fun beginSpeech(): Boolean {
+        if (reviewing || (capture.hasOutstanding && preferences.reviewVoice && view?.compact == false)) return false
         if (engine.secure || currentInputConnection == null || !capture.canStart || !TinyAsr.available(this) ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             view?.status(capture.phase, idleHint())
@@ -662,7 +699,9 @@ class HexKeyboard : InputMethodService() {
         if (bar?.collapsed == false) voiceLeave.reset()
         engine.clearForDictation()
         usage.endBurst()
-        capture.start(preferences.options(nextEnglish), field.current, detectLanguage = preferences.detectForKeyboard,
+        reviewing = view?.compact == false && preferences.reviewVoice && !capture.hasOutstanding
+        capture.start(preferences.options(nextEnglish), field.current, end = preferences.autoStop.endpoint(),
+            detectLanguage = preferences.detectForKeyboard,
             measureTime = usage.enabled && engine.usageAllowed)
         nextEnglish = null
         return true
@@ -675,7 +714,9 @@ class HexKeyboard : InputMethodService() {
     internal fun finishSpeech() {
         if (capture.phase == SpeechPhase.Listening || capture.phase == SpeechPhase.Opening) capture.finish()
     }
-    internal fun cancelSpeech() = capture.cancelLatest()
+    internal fun cancelSpeech() {
+        if (reviewing) discardDraft() else capture.cancelLatest()
+    }
 
     private fun showVoiceBar(voice: VoiceBarView, restarting: Boolean) {
         val pending = voiceLeave.pending
@@ -703,7 +744,8 @@ class HexKeyboard : InputMethodService() {
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
         usage.endBurst()
-        capture.start(preferences.options(nextEnglish), field.current, detectLanguage = preferences.detectForKeyboard,
+        capture.start(preferences.options(nextEnglish), field.current, end = preferences.autoStop.endpoint(),
+            detectLanguage = preferences.detectForKeyboard,
             measureTime = usage.enabled && engine.usageAllowed)
         nextEnglish = null
     }
@@ -761,6 +803,7 @@ class HexKeyboard : InputMethodService() {
             }
             return
         }
+        if (phase == SpeechPhase.Idle && reviewing && finalReview == null) discardDraft()
         view?.status(phase, spoken ?: idleHint(), note != null)
     }
     /** The bar's line for [phase] when there is no note. */
@@ -779,12 +822,19 @@ class HexKeyboard : InputMethodService() {
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden, or
      * dropped when that field is gone. */
     private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int) {
+        if (reviewing) {
+            if (field.takes(spokenIn, currentInputConnection != null, engine.secure) && view != null && isInputViewShown) {
+                finalReview = Review(spokenIn, heard, options, capture.insertionMs)
+                view?.reviewVoice(text)
+            }
+            return
+        }
         if (field.takes(spokenIn, currentInputConnection != null, engine.secure)) insertSpoken(text, heard, options, capture.insertionMs)
         else keep(text, heard, options, field.appOf(spokenIn), capture.insertionMs)
         // A shortcut may already have started another recording or queued its decode.
         if (!capture.hasOutstanding) leaveVoiceOnly()
     }
-    private fun insertSpoken(text: String, heard: String, options: SpeechOptions, elapsedMs: Long) {
+    private fun insertSpoken(text: String, heard: String, options: SpeechOptions, elapsedMs: Long): Boolean {
         // Read now, so a toggle or text changed while it transcribed applies to this dictation. Hex's own
         // fields, such as Settings' practice box, never get the signature.
         val own = currentInputEditorInfo?.packageName == packageName
@@ -794,6 +844,7 @@ class HexKeyboard : InputMethodService() {
             heard, options.learnFixes && preferences.learnFixes && !options.translate)
         if (inserted && elapsedMs > 0 && usage.enabled && engine.usageAllowed)
             usage.voice(ly.anoma.hex.speech.DictationText.words(text).size, elapsedMs)
+        return inserted
     }
 
     /** A dictation whose field went away, held in memory only for [KEPT_MS], never written to disk, the clipboard or a
@@ -845,6 +896,7 @@ class HexKeyboard : InputMethodService() {
      * kept to offer, never typed into another field. Either way the microphone closes now. A kept dictation the strip
      * already offered goes with this showing. */
     private fun leaveEditor(fieldGone: Boolean) {
+        discardDraft()
         usage.endBurst()
         clearLearningNotice()
         // A transient onFinishInputView(false) can be followed by a restart of the same bar.
@@ -871,6 +923,17 @@ class HexKeyboard : InputMethodService() {
         else dispatcher.unregisterOnBackInvokedCallback(callback)
     }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        engine.draftInput?.let { draft ->
+            when {
+                keyCode == KeyEvent.KEYCODE_BACK -> discardDraft()
+                keyCode == KeyEvent.KEYCODE_DEL -> draft.delete()
+                keyCode == KeyEvent.KEYCODE_ENTER -> draft.type("\n")
+                event.unicodeChar in 32..0x10ffff -> draft.type(String(Character.toChars(event.unicodeChar)))
+                else -> return super.onKeyDown(keyCode, event)
+            }
+            taken.add(keyCode)
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && view?.searchingEmoji == true) { event.startTracking(); return true }
         // Labs › Keyboard › Hardware keyboard: Ctrl+Space (or the shortcut picked) dictates and, in a field Hex can
         // correct, letters, spaces and marks are typed through its own model; every other key stays the app's. The
@@ -944,6 +1007,7 @@ class HexKeyboard : InputMethodService() {
         if (level >= TRIM_MEMORY_RUNNING_LOW) SpeechModel.releaseSoon()
     }
     override fun onDestroy() {
+        discardDraft()
         dropKept()
         getSharedPreferences("typing", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(typingChanged)
         contentResolver.unregisterContentObserver(dictionaryChanged); words.shutdownNow()

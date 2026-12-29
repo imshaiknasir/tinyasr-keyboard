@@ -24,11 +24,33 @@ internal enum class Tap(private val predefined: Int, private val millis: Long, v
     /** Labs › Keyboard › Delete words when held: each word a held Delete removes, so the words can be counted by feel. */
     Word(VibrationEffect.EFFECT_HEAVY_CLICK, 30, typing = false);
 
-    /** What this tap plays; with Labs › Keyboard › Keypress vibration strength on ([strength] a percent), a typing
-     * tap on a vibrator with amplitude control is this tap's pulse at [KeyVibration.amplitude] instead. Dictation's
-     * cues, held Delete's words and a vibrator without amplitude control keep their usual tap. */
-    fun effect(vibrator: Vibrator, strength: Int? = null): VibrationEffect {
-        val amplitude = KeyVibration.amplitude(this, strength, vibrator.hasAmplitudeControl())
+    // Effects are immutable. Retain at most one per tap, with no strong reference
+    // to a device or IME context. Rebuild when the motor or the slider changes.
+    private var motor = java.lang.ref.WeakReference<Vibrator>(null)
+    private var lastStrength: Int? = null
+    private var cached: VibrationEffect? = null
+
+    @Synchronized fun effect(vibrator: Vibrator, strength: Int? = null): VibrationEffect {
+        if (motor.get() === vibrator && strength == lastStrength) cached?.let { return it }
+        val effect = createEffect(vibrator, strength)
+        motor = java.lang.ref.WeakReference(vibrator)
+        lastStrength = strength
+        cached = effect
+        return effect
+    }
+
+    private fun createEffect(vibrator: Vibrator, strength: Int?): VibrationEffect {
+        // Preserve the strength slider on primitive-capable motors. A release is
+        // deliberately softer than a press even at maximum slider strength.
+        if (strength != null && typing) {
+            val primitive = if (this == Press) VibrationEffect.Composition.PRIMITIVE_CLICK
+                else VibrationEffect.Composition.PRIMITIVE_TICK
+            if (vibrator.areAllPrimitivesSupported(primitive)) {
+                return VibrationEffect.startComposition()
+                    .addPrimitive(primitive, KeyVibration.scale(this, strength)).compose()
+            }
+        }
+        val amplitude = KeyVibration.amplitude(this, strength, strength != null && vibrator.hasAmplitudeControl())
         if (amplitude != null) return VibrationEffect.createOneShot(millis, amplitude)
         return when (val play = plays(vibrator)) {
             is TapPlay.Predefined -> VibrationEffect.createPredefined(play.effect)
@@ -63,14 +85,19 @@ internal fun vibrates(haptics: Boolean) = haptics
  * system's touch vibration setting and Do Not Disturb apply to them as to Android's own. */
 internal fun tap(context: Context, haptics: Boolean, tap: Tap, strength: Int? = null) {
     if (!vibrates(haptics)) { TapCounts.stopped.incrementAndGet(); return }
-    val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
-    if (!vibrator.hasVibrator()) return
-    val effect = tap.effect(vibrator, strength)
-    TapCounts.asked.incrementAndGet()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
-    else @Suppress("DEPRECATION") vibrator.vibrate(effect, AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+    try {
+        val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
+        if (!vibrator.hasVibrator()) return
+        val effect = tap.effect(vibrator, strength)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+        else @Suppress("DEPRECATION") vibrator.vibrate(effect, AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        TapCounts.asked.incrementAndGet()
+    } catch (_: RuntimeException) {
+        // A device rejecting vibration must never interrupt a key event.
+        TapCounts.stopped.incrementAndGet()
+    }
 }
 
 /** Labs › Keyboard › Keypress vibration strength (#3319): the slider's percent as a vibration amplitude. */
@@ -79,6 +106,8 @@ internal object KeyVibration {
     const val MAX = 100
     const val STEP = 5
     const val DEFAULT = 50
+
+    fun scale(tap: Tap, percent: Int) = clamp(percent) / 100f * if (tap == Tap.Release) 0.65f else 1f
 
     fun clamp(percent: Int) = percent.coerceIn(MIN, MAX)
 
@@ -90,7 +119,15 @@ internal object KeyVibration {
     }
 }
 
-/** Labs › Diagnostics' haptics counts, in memory only: taps that reached the vibrator, and taps Hex's settings stopped. */
+/** A held key lifting just after a second finger lands must not mask the new press.
+ * Shared only by the keycaps in one plane. Toolbar and speech cues are independent. */
+internal class ReleaseTicks {
+    private var latest = 0L
+    fun pressed(time: Long) { latest = time }
+    fun allow(down: Long, up: Long) = up - maxOf(down, latest) >= KeyboardMetrics.RELEASE_TICK_MS
+}
+
+/** Requests sent, and requests suppressed by settings or rejected by the device. */
 internal object TapCounts {
     val asked = AtomicInteger()
     val stopped = AtomicInteger()

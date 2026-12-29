@@ -172,6 +172,12 @@ internal fun forcedSpellings(terms: List<String>, learned: List<DictationFix>, l
 internal class SpeechPreferences(private val context: Context) {
     private val prefs = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
     private val fixes by lazy { DictationFixStore(context) }
+    var autoStop: AutoStop
+        get() = AutoStop.entries.firstOrNull { it.name == prefs.getString("autoStop", null) } ?: AutoStop.Off
+        set(value) { prefs.edit().putString("autoStop", value.name).apply() }
+    var reviewVoice: Boolean
+        get() = prefs.getBoolean("reviewVoice", false)
+        set(value) { prefs.edit().putBoolean("reviewVoice", value).apply() }
     var style: Style
         get() = Style.entries.filterNot { it == Style.Verbatim }.firstOrNull { it.name == prefs.getString("style", null) } ?: Style.Polished
         set(value) { prefs.edit().putString("style", value.name).apply() }

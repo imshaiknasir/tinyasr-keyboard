@@ -26,7 +26,8 @@ import kotlin.math.roundToInt
 /** One key. The whole view is its touch target; its padding places the drawn keycap (KeyRowLayout sets it). */
 internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints, description: String,
                       private val haptics: () -> Boolean, private val clickPercent: () -> Int?,
-                      private val vibrationPercent: () -> Int?, private val role: KeyRole, click: () -> Unit) : FrameLayout(context) {
+                      private val vibrationPercent: () -> Int?, private val releases: ReleaseTicks,
+                      private val role: KeyRole, click: () -> Unit) : FrameLayout(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     var label: TextView? = null
 
@@ -76,6 +77,7 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             downAt = event.eventTime
+            releases.pressed(downAt)
             tap(context, haptics(), Tap.Press, vibrationPercent())
             KeyClick.play(context, sound, clickPercent())
         }
@@ -84,7 +86,7 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     }
 
     fun typedOnLift() {
-        if (liftAt - downAt >= KeyboardMetrics.RELEASE_TICK_MS) tap(context, haptics(), Tap.Release, vibrationPercent())
+        if (releases.allow(downAt, liftAt)) tap(context, haptics(), Tap.Release, vibrationPercent())
     }
     /** Row 1's digit, small in the corner, quiet enough that the key still reads as its letter. */
     fun hint(text: String?) {
@@ -175,6 +177,7 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
                        private val haptics: () -> Boolean, private val clickPercent: () -> Int? = { null },
                        private val vibrationPercent: () -> Int? = { null }) {
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
+    private val releases = ReleaseTicks()
     val ink = paints.ink
     val key = paints.key
     val modifier = paints.modifier
@@ -182,7 +185,7 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
 
     fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f,
             role: KeyRole = KeyRole.Regular, click: () -> Unit): KeyCap {
-        val c = KeyCap(context, fill, paints, desc, haptics, clickPercent, vibrationPercent, role, click)
+        val c = KeyCap(context, fill, paints, desc, haptics, clickPercent, vibrationPercent, releases, role, click)
         c.labelSize = size; c.labelBase = labelBase
         c.label = TextView(context).apply {
             text = s; useInter(if (size >= 20f) 400 else 500)
@@ -194,7 +197,7 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
     }
     fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24,
              role: KeyRole = KeyRole.Regular): KeyCap {
-        val c = KeyCap(context, fill, paints, desc, haptics, clickPercent, vibrationPercent, role, click)
+        val c = KeyCap(context, fill, paints, desc, haptics, clickPercent, vibrationPercent, releases, role, click)
         val image = ImageView(context).apply {
             setImageResource(res); imageTintList = ColorStateList.valueOf(tint)
         }

@@ -22,21 +22,23 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     /** The rows' height these keys were built at (Settings › Keyboard › Height, or Labs › Keyboard › Custom height,
      * on this screen). */
     private val size = KeySize.of(resources, ime.feedback.heightShare)
-    private val transcript = android.widget.TextView(context).apply {
-        setTextColor(context.getColor(R.color.ink))
-        setBackgroundColor(context.getColor(R.color.keyboard))
-        val pad = (12 * resources.displayMetrics.density).toInt()
-        setPadding(pad, pad/2, pad, pad/2)
-        textSize = 16f
-        setLines(2)
-        isSaveEnabled = false
-        importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
-        importantForContentCapture = IMPORTANT_FOR_CONTENT_CAPTURE_NO
-        visibility = GONE
+    private val transcript = VoiceDraft(context, ime::editVoice, ime::discardDraft, ime::insertDraft)
+    fun preview(value: String) = transcript.partial(value, !compact && ime.canEditVoice)
+    fun editVoice() {
+        flushRollover()
+        cancelGestures()
+        ime.engine.editDraft(transcript)
     }
-    fun preview(value: String) {
-        transcript.text = value.takeLast(72)
-        transcript.visibility = if (value.isBlank()) GONE else VISIBLE
+    fun reviewVoice(value: String) {
+        editVoice()
+        transcript.review(value)
+        strip.visibility = GONE
+    }
+    fun clearVoice() {
+        cancelGestures()
+        ime.engine.editDraft(null)
+        transcript.clear()
+        if (!keys.emojiOpen) strip.visibility = VISIBLE
     }
     private val strip = StripView(context, ime, this, compact)
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
@@ -97,7 +99,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
 
 
     fun openEmoji() {
-        if (compact || strip.recording) return
+        if (compact || strip.recording || transcript.editing) return
         closeMenu(); ime.engine.clearForDictation()
         strip.visibility = GONE; keys.openEmoji(strip.stripHeight)
     }
@@ -115,7 +117,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         menu.layoutParams = params
     }
     fun openMenu() {
-        if (compact || strip.recording) return
+        if (compact || strip.recording || transcript.editing) return
         closeEmoji()
         resizeMenu()
         keys.visibility = GONE; menu.visibility = VISIBLE

@@ -54,7 +54,8 @@ internal object TinyAsr {
                 }
             }
             if (open == null || pcm == null) return null
-            val preview = (committed.takeLast(180).toString() + " " + open).trim().takeLast(180)
+            // An editable preview needs the stable prefix, not just the last line.
+            val preview = (committed.toString() + " " + open).trim()
             if (preview == previous) return null
             previous = preview
             return preview
