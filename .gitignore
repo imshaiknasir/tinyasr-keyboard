@@ -232,3 +232,31 @@ AGENTS.md
 !/hex/android/app/src/main/assets/licenses/gpl-3.0.txt
 !/hex/android/app/src/main/assets/licenses/hex-mit.txt
 !/hex/android/app/src/main/assets/licenses/silero-mit.txt
+
+# Reviewable handoff: pinned Hex text, typing, font and notice inputs, plus
+# Silero/kit files whose checksums and redistribution notices are already recorded.
+!/hex/android/app/src/main/assets/emoji/
+!/hex/android/app/src/main/assets/emoji/**
+!/hex/android/app/src/main/assets/typing/
+!/hex/android/app/src/main/assets/typing/**
+!/hex/android/app/src/main/assets/licenses/apache-2.0.txt
+!/hex/android/app/src/main/assets/licenses/cc-by-4.0.txt
+!/hex/android/app/src/main/assets/licenses/cc0-1.0.txt
+!/hex/android/app/src/main/assets/licenses/google-books-cc-by-3.0.txt
+!/hex/android/app/src/main/assets/licenses/inter-ofl.txt
+!/hex/android/app/src/main/assets/licenses/libcxx.txt
+!/hex/android/app/src/main/assets/licenses/mpl-1.1.txt
+!/hex/android/app/src/main/assets/licenses/rla-LICENSE.md
+!/hex/android/app/src/main/assets/licenses/rla-README_hunspell_es.txt
+!/hex/android/app/src/main/assets/licenses/scowl.txt
+!/hex/android/app/src/main/assets/licenses/unicode.txt
+!/hex/android/app/src/main/res/drawable/hex_mark.xml
+!/hex/android/app/src/main/res/font/
+!/hex/android/app/src/main/res/font/inter_variable.ttf
+!/hex/android/local-tinyasr/
+/hex/android/local-tinyasr/**
+!/hex/android/local-tinyasr/assets/
+!/hex/android/local-tinyasr/assets/silero_vad.onnx
+!/hex/android/local-tinyasr/assets/lid.ort
+!/hex/android/local-tinyasr/assets/licenses/
+!/hex/android/local-tinyasr/assets/licenses/lid-notices.txt

@@ -1,6 +1,6 @@
 # Hex+ | Offline voice typing for Android
 
-This provisional source-only tree does not include the `media/` screenshots or animation. Those files are publication-excluded inputs and are not tracked here.
+This provisional preview tree includes only the pinned public-safe inputs listed in the handoff section below. It does not include the `media/` screenshots or animation. Those files are publication-excluded inputs and are not tracked here.
 
 **[Try it offline](#try-it-in-airplane-mode)** · **[Privacy](#what-leaves-your-device)** · **[Build from source](#credits-and-licenses)**
 
@@ -65,9 +65,29 @@ This provisional tree is for local review only. It is not a publication and not 
 
 **Local Hex+ Hinglish candidate (io.github.imshaiknasir.hexplus).** The ordinary Hex+ links and update instructions elsewhere in this document do not distribute this offline variant. Use the eight-file kit pinned in tools/inputs.sha256, including assets/hi-mr-ur.tzf. To supplement the older seven-file kit, add --hindi-gzip /path/to/hi-mr-ur.tzf.gz to the inputs.py preparation command. The --runtime / --models alternative expects all three pinned archives listed in tools/inputs.py. The release preparation helper also expects the Hindi gzip beside its baseline inputs. It is not supplied by the old regular Hex+ workflow. Use bash for scripts without execute bits.
 
-This tree is a provisional source-only snapshot for local Hex+ 0.2.9 (`applicationId` `io.github.imshaiknasir.hexplus`, versionName 0.2.9, versionCode 12). It is not a release. It is not complete corresponding source. The 0.2.9 detector kit pin is the sanitized `libhexlid.so`. The historical transformation that produced that pin requires private original bytes and does not prove a clean public rebuild.
+This tree is a provisional preview snapshot for local Hex+ 0.2.9 (`applicationId` `io.github.imshaiknasir.hexplus`, versionName 0.2.9, versionCode 12). It is not a release. It is not complete corresponding source. The 0.2.9 detector kit pin is the sanitized `libhexlid.so`. The historical transformation that produced that pin requires private original bytes and does not prove a clean public rebuild.
 
-Before a full build, restore the 70 upstream Hex inputs and 8 kit inputs pinned in `tools/inputs.sha256`. These inputs are excluded from Git. The separately excluded publication screenshots and animation are outside the checksum list. A clone alone cannot build.
+Before a full build, restore every omitted pin in `tools/inputs.sha256`. Some pinned Hex and kit files are staged in this tree; the omitted pins, raw audio, speech packs, runtime binaries and sanitized detector library are not. The separately excluded publication screenshots and animation are outside the checksum list. A clone alone cannot build.
+
+### Handoff to another computer
+
+Clone `feature/hexplus-hinglish-preview-0.2.9` from `https://github.com/imshaiknasir/tinyasr-keyboard`. Keep `ORG_GRADLE_PROJECT_hexReleaseOffset=4`. This preview is not a release. Device validation and Android equivalence of 0.2.9 remain unverified. Clean detector reconstruction and complete corresponding source remain unverified.
+
+Staged pinned inputs, each matching `tools/inputs.sha256`:
+
+- Hex `a73c78f559e788c0e940a0acf1eeae098e802ae6` text, typing, font, emoji and notice files under `hex/android/app/src/main/assets/`, `hex/android/app/src/main/res/drawable/hex_mark.xml` and `hex/android/app/src/main/res/font/inter_variable.ttf`. Hex MIT and the third-party notices in `credits.txt` apply.
+- `hex/android/local-tinyasr/assets/silero_vad.onnx` SHA-256 `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`, Silero MIT.
+- `hex/android/local-tinyasr/assets/lid.ort` SHA-256 `4af068571f312c6b011d925872b9d83d7dc7d92cf1a8014a90becac21f6eaab4` and `hex/android/local-tinyasr/assets/licenses/lid-notices.txt` SHA-256 `e48e29a745a12f44bf59f7aea7bef91f51a353de9446bd579ea0368b98ad1633`.
+
+Omitted on purpose:
+
+- 32 Hex keyboard sound files under `hex/resources/audio/sounds/`. Restore only from the pinned Hex revision after the `tools/inputs.sha256` hashes match. Raw audio is not in this tree.
+- `hex/android/local-tinyasr/include/tinyasr.h` `56637eb7785bbe79e38f97dc445ff47773f4f24ae1aa18bf379d1aec177962d5` and `lib/arm64-v8a/libtinyasr.a` `a9bca511a08120e8ec04278f1c1cf2610422765f56d25a783b8dace7084e5b9d`. Obtain the runtime from [dkaraush/tinyasr `39021c5`](https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b) or a checksum-matching local kit. GPL notices are in `credits.txt`; this tree does not claim separate runtime license clearance.
+- `assets/en.tzf` `93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3` and `assets/hi-mr-ur.tzf` `8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133`. Obtain the pinned [TelegramMessenger/TinyASR `7a22af6` packs](https://huggingface.co/TelegramMessenger/TinyASR/tree/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models) and verify the unpacked hashes. License readings stay those recorded in Credits; they are not legal clearance.
+- Sanitized `jniLibs/arm64-v8a/libhexlid.so` `44ad066b2c59a64efd7265b948d30bb55c40a5922bf7dae8cc99f5e0e7e5815d`. Do not substitute another library. The private original detector binary must stay private. A clean rebuild of the sanitized pin remains unverified.
+- Publication screenshots and animation, Gradle caches, signing inputs, and machine-local SDK or NDK installs.
+
+On the new computer, place omitted files at the paths above, then run `python3 tools/inputs.py` before any authorized offline build. Use Python 3.9+, JDK 17, Gradle 8.11.1, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018 and CMake 3.22.1. Do not download from this handoff, and do not treat a matching checksum as release clearance.
 
 **A clone alone cannot build.** Use Python 3.9+, JDK 17, [Gradle 8.11.1](https://gradle.org/releases/) on PATH, cached dependencies, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018 and CMake 3.22.1. Set `ANDROID_HOME`. No wrapper or automatic downloads.
 
