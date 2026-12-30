@@ -42,6 +42,7 @@ internal enum class Spoken(val code: String, val label: String, val hasModel: Bo
 /** What Whisper is asked to transcribe ([code], Whisper's name for it) and the layout the
  * keyboard follows while it is the dictation language, when there is one. */
 internal enum class DictationLanguage(val code: String, val label: String, val layout: Spoken?) {
+    Hinglish("hi", "Hinglish", Spoken.English),
     English("en", "English", Spoken.English), Spanish("es", "Español", Spoken.Spanish),
     German("de", "Deutsch", Spoken.German), Norwegian("no", "Norsk", Spoken.Norwegian),
     French("fr", "Français", Spoken.French), Italian("it", "Italiano", Spoken.Italian), Dutch("nl", "Nederlands", null),
@@ -70,7 +71,7 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
         /** Automatic: the keyboard's layout when one is chosen there, as iPhone dictation follows the
          * keyboard's language, else the first of the phone's languages Hex dictates, else English. */
         fun automatic(keyboard: Spoken?, system: List<String>): DictationLanguage =
-            entries.firstOrNull { keyboard != null && it.layout == keyboard }
+            entries.firstOrNull { keyboard != null && it != Hinglish && it.layout == keyboard }
                 ?: system.firstNotNullOfOrNull(::matching) ?: English
         /** Labs › Automatic listens for the language: the languages Automatic chooses among, at most three. Its own
          * language ([keyboard], [automatic]'s) comes first and is kept unless the speech is clearly another; then the
@@ -176,7 +177,7 @@ internal class SpeechPreferences(private val context: Context) {
         get() = AutoStop.entries.firstOrNull { it.name == prefs.getString("autoStop", null) } ?: AutoStop.Off
         set(value) { prefs.edit().putString("autoStop", value.name).apply() }
     var reviewVoice: Boolean
-        get() = prefs.getBoolean("reviewVoice", false)
+        get() = prefs.getBoolean("reviewVoice", true)
         set(value) { prefs.edit().putBoolean("reviewVoice", value).apply() }
     var style: Style
         get() = Style.entries.filterNot { it == Style.Verbatim }.firstOrNull { it.name == prefs.getString("style", null) } ?: Style.Polished
@@ -184,9 +185,9 @@ internal class SpeechPreferences(private val context: Context) {
     // Null means Automatic; never save the resolved locale over that choice. A language picked by hand is also kept as
     // "picked": Labs › Automatic listens for the language counts it once Automatic is chosen again.
     var language: DictationLanguage?
-        get() = DictationLanguage.matching(prefs.getString("spoken", null))?.takeIf { it.code in TinyAsr.languages }
+        get() = DictationLanguage.matching(prefs.getString("spoken", "hi"))?.takeIf { it.code in TinyAsr.languages }
         set(value) {
-            val edit = prefs.edit().putString("spoken", value?.code)
+            val edit = prefs.edit().putString("spoken", value?.code ?: "auto")
             if (value != null) edit.putString("picked", value.code)
             edit.apply()
         }

@@ -8,7 +8,7 @@ target_link_options(hextiny PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl
 target_link_libraries(hextiny PRIVATE android)
 # No FetchContent, no native dependency downloads. An incomplete kit fails configuration.
 if(EXISTS "${local}")
-    foreach(file include/tinyasr.h lib/arm64-v8a/libtinyasr.a assets/en.tzf assets/silero_vad.onnx)
+    foreach(file include/tinyasr.h lib/arm64-v8a/libtinyasr.a assets/en.tzf assets/hi-mr-ur.tzf assets/silero_vad.onnx)
         if(NOT EXISTS "${local}/${file}")
             message(FATAL_ERROR "Incomplete local TinyASR kit: missing ${file}")
         endif()

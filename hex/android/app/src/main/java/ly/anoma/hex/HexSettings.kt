@@ -861,7 +861,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         // Layouts and dictation languages are separate lists that happen to match today.
                         val choices: List<Triple<String?, Boolean, () -> Unit>> =
                             if (layout) (listOf(null) + Spoken.available(arabicLayout, koreanLayout)).map { Triple(it?.label, it == selectedLayout, { typing.layout = it }) }
-                            else (listOf(null) + DictationLanguage.entries).map { Triple(it?.label, it == selectedLanguage, { speech.language = it }) }
+                            else (listOf(null) + DictationLanguage.entries.filter { it.code in ly.anoma.hex.speech.TinyAsr.languages }).map { Triple(it?.label, it == selectedLanguage, { speech.language = it }) }
                         choices.forEachIndexed { i, (label, chosen, pick) ->
                             if (i != 0) Rule()
                             // Automatic dictates in one language it picks, never the one spoken: its entry says which, now.

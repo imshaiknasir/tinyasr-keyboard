@@ -114,7 +114,7 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "ly.anoma.hex.local"
+        applicationId = "io.github.imshaiknasir.hexplus"
         testInstrumentationRunner = "ly.anoma.hex.OfflineTest"
         minSdk = 31
         targetSdk = 36
@@ -188,7 +188,28 @@ val verifyTypingModels by tasks.registering {
         }
     }
 }
-tasks.named("preBuild").configure { dependsOn(prepareDictationSounds, verifyInter, verifyTypingModels) }
+// Also enforce the Hindi pin when Gradle is invoked without the Python preflight.
+val verifyHindiPack by tasks.registering {
+    val kit = rootProject.file("local-tinyasr")
+    val hindi = kit.resolve("assets/hi-mr-ur.tzf")
+    if (kit.exists()) inputs.file(hindi)
+    doLast {
+        if (kit.exists()) {
+            val hash = MessageDigest.getInstance("SHA-256")
+            hindi.inputStream().buffered().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    hash.update(buffer, 0, count)
+                }
+            }
+            check(hash.digest().joinToString("") { "%02x".format(it) } ==
+                "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133") { "Unverified Hindi pack" }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(prepareDictationSounds, verifyInter, verifyTypingModels, verifyHindiPack) }
 // Every native library the APK ships, Hex's own and AndroidX's prebuilt ones, gets the check Hex's get when they are built
 // (src/main/cpp/check-imports.cmake): no call that starts, replaces or traces a process or loads a shared object, and
 // nothing exported but JNI entry points.

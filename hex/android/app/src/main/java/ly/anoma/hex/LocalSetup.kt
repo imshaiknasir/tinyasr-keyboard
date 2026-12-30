@@ -357,7 +357,7 @@ private fun HubPage(
     SettingsGroup {
         CategoryRow(
             SetupPage.Dictation.title,
-            if (asrReady) "On this device · English, Spanish, Italian, Portuguese" else "Local TinyASR files unavailable",
+            if (asrReady) "Offline · Hinglish, English, Spanish, Italian, Portuguese" else "Local TinyASR files unavailable",
             R.drawable.ic_mic,
         ) { open(SetupPage.Dictation) }
         GroupDivider()
@@ -602,7 +602,7 @@ private fun DictationPage(
     var fixesTick by remember { mutableIntStateOf(0) }
     val learnedCount = remember(resumeTick, fixesTick) { fixes.learned().size }
 
-    NoteCard("TinyASR · English, Spanish, Italian and Portuguese. Choose a language in the keyboard menu. Manual selection overrides detection. Automatic falls back to the keyboard or device language, then English.")
+    NoteCard("Hinglish is the default. Speak Hindi and English together. Hindi appears in English letters, like “mai kya karta hoon”. Spelling and recognition can vary. Review and edit before inserting. Change language in the keyboard menu. Your choice stays until you change it.")
     Spacer(Modifier.height(12.dp))
     SettingsGroup {
         ValueRow("Allow microphone", if (micGranted) "Allowed" else "Needed for dictation") { if (!micGranted) allowMic() }

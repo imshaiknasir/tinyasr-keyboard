@@ -15,6 +15,11 @@ internal object SpokenText {
         // A translated dictation is the model's English: none of this phone's Word replacements or learned fixes touch it.
         val fixed = if (options.translate) raw else DictationFixes.apply(
             WordReplacements.without(options.fixes, options.replacements), WordReplacements.apply(options.replacements, raw))
+        // Keep English casing and punctuation exactly as recognized in mixed speech.
+        // Custom substitutions still see raw words. Never run this on manual draft edits.
+        if (options.spoken == DictationLanguage.Hinglish && !options.translate) {
+            return finished(HinglishRomanizer.display(fixed, options).trim(), options, language)
+        }
         val spelled = VocabularySpelling.apply(options.vocabulary, fixed)
         if (options.style == Style.Verbatim || raw.isBlank()) return finished(style(spelled, options.style, language), options, language)
         val spoken = SpokenCleanup.counts(SpokenCleanup.symbols(spelled.trim(), language), language)

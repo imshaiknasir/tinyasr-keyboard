@@ -19,6 +19,7 @@ internal object GitHubUpdates {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val session = DownloadSession(scope)
     fun startDownload(context: Context, release: Release) {
+        if (context.packageName != "ly.anoma.hex.local") return
         val app = context.applicationContext
         session.start(release) { progress -> download(app, release, progress) }
     }

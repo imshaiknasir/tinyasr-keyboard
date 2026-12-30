@@ -8,7 +8,7 @@ root = ET.parse(main / 'AndroidManifest.xml')
 name = '{http://schemas.android.com/apk/res/android}name'
 node = '{http://schemas.android.com/tools}node'
 perms = {e.get(name) for e in root.findall('uses-permission') if e.get(node) != 'remove'}
-assert perms == {'android.permission.' + p for p in ('RECORD_AUDIO','VIBRATE','MODIFY_AUDIO_SETTINGS','INTERNET','REQUEST_INSTALL_PACKAGES')}
+assert perms == {'android.permission.' + p for p in ('RECORD_AUDIO','VIBRATE','MODIFY_AUDIO_SETTINGS')}
 components = list(root.find('application'))
 assert {c.get(name) for c in components} == {'.LocalSetup', '.keyboard.HexKeyboard', '.HexRecognitionService',
     '.updates.UpdateActivity', 'androidx.core.content.FileProvider'}

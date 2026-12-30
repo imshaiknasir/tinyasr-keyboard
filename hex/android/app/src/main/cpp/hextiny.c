@@ -36,7 +36,9 @@ Java_ly_anoma_hex_speech_TinyAsr_present(JNIEnv *env, jobject self, jobject asse
     if (tinyasr_version() != 10) return JNI_FALSE;
     AAssetManager *m = AAssetManager_fromJava(env, assets);
     AAsset *model = asset(m,"en.tzf"), *vad = asset(m,"silero_vad.onnx");
-    int ok = model && vad;
+    AAsset *hindi = asset(m,"hi-mr-ur.tzf");
+    int ok = model && vad && hindi && AAsset_getLength64(hindi) == 42916681;
+    if (hindi) AAsset_close(hindi);
     if (model) AAsset_close(model);
     if (vad) AAsset_close(vad);
     return ok;
@@ -51,7 +53,15 @@ Java_ly_anoma_hex_speech_TinyAsr_startSession(JNIEnv *env, jobject self, jobject
 #ifdef WITH_TINYASR
     if (!language || tinyasr_version() != 10) return 0;
     AAssetManager *m = AAssetManager_fromJava(env, assets);
-    AAsset *model = asset(m,"en.tzf"), *vad = asset(m,"silero_vad.onnx");
+    const char *code = (*env)->GetStringUTFChars(env,language,NULL);
+    if (!code) return 0;
+    const char *pack = !strcmp(code,"hi") ? "hi-mr-ur.tzf" :
+        (!strcmp(code,"en") || !strcmp(code,"es") || !strcmp(code,"it") || !strcmp(code,"pt")) ? "en.tzf" : NULL;
+    if (!pack) {
+        (*env)->ReleaseStringUTFChars(env,language,code);
+        return 0;
+    }
+    AAsset *model = asset(m,pack), *vad = asset(m,"silero_vad.onnx");
     Live *p = calloc(1,sizeof *p);
     char error[256];
     if (p && model && vad)
@@ -59,13 +69,9 @@ Java_ly_anoma_hex_speech_TinyAsr_startSession(JNIEnv *env, jobject self, jobject
                                  AAsset_getBuffer(vad), AAsset_getLength64(vad),error,sizeof error);
     if (model) AAsset_close(model);
     if (vad) AAsset_close(vad);
-    if (p && p->models) {
-        const char *code = (*env)->GetStringUTFChars(env,language,NULL);
-        if (code) {
-            p->session = tinyasr_session_new(p->models,code,NULL,0,0,error,sizeof error);
-            (*env)->ReleaseStringUTFChars(env,language,code);
-        }
-    }
+    if (p && p->models)
+        p->session = tinyasr_session_new(p->models,code,NULL,0,0,error,sizeof error);
+    (*env)->ReleaseStringUTFChars(env,language,code);
     if (p && p->session) return (jlong)(intptr_t)p;
     dispose(p);
 #endif

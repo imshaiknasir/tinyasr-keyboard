@@ -3,14 +3,15 @@ package ly.anoma.hex.keyboard
 /** Add only the separators missing at the cursor (or on either side of a selection). Chinese and Japanese set their
  * characters and full-width marks (。，「」) without spaces, so none goes in between two such characters or beside a
  * full-width mark ([joinsWithoutSpace]); a Latin word or number next to Chinese keeps its space, as on desktop. */
-internal fun insertion(transcript: String, before: Char?, after: Char?): String {
-    val words = transcript.trim()
-    if (words.isEmpty()) return ""
+internal fun insertion(transcript: String, before: Char?, after: Char?, reviewed: Boolean = false): String {
+    // Reviewed edge whitespace is literal. Supply separators only at otherwise unspaced edges.
+    val words = if (reviewed) transcript else transcript.trim()
+    if (words.isBlank()) return ""
     val opening = "([{“‘"
     val closing = ".,!?:;)]}”’"
-    val left = before != null && !before.isWhitespace() && before !in opening && words.first() !in closing &&
+    val left = !words.first().isWhitespace() && before != null && !before.isWhitespace() && before !in opening && words.first() !in closing &&
         !joinsWithoutSpace(before, words.first())
-    val right = after != null && !after.isWhitespace() && after !in closing && words.last() !in opening &&
+    val right = !words.last().isWhitespace() && after != null && !after.isWhitespace() && after !in closing && words.last() !in opening &&
         !joinsWithoutSpace(words.last(), after)
     return (if (left) " " else "") + words + (if (right) " " else "")
 }
@@ -35,9 +36,10 @@ private fun widePunctuation(c: Char): Boolean = when (c.code) {
 /** A dictation going in at the cursor: [insertion]'s spacing around [before], and, when it starts a line
  * below a signed dictation ([standalone]), the line break that puts it there. Its spacing treats that
  * line break as the previous character, so it adds no space in front; the trailing space is unchanged. */
-internal fun dictationInsertion(transcript: String, before: String?, after: Char?, standalone: Boolean): String {
-    val spaced = insertion(transcript, if (standalone) '\n' else before?.lastOrNull(), after)
-    return if (spaced.isEmpty() || !standalone) spaced else "\n$spaced"
+internal fun dictationInsertion(transcript: String, before: String?, after: Char?, standalone: Boolean,
+                                 reviewed: Boolean = false): String {
+    val spaced = insertion(transcript, if (standalone) '\n' else before?.lastOrNull(), after, reviewed)
+    return if (spaced.isEmpty() || !standalone || spaced.first() in "\r\n") spaced else "\n$spaced"
 }
 
 /** The field a dictation's text may go into. Every start Hex gets is a new number, a restart included: a browser, a

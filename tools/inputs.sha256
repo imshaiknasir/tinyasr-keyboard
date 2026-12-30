@@ -41,7 +41,7 @@ e48e29a745a12f44bf59f7aea7bef91f51a353de9446bd579ea0368b98ad1633  hex/android/lo
 4af068571f312c6b011d925872b9d83d7dc7d92cf1a8014a90becac21f6eaab4  hex/android/local-tinyasr/assets/lid.ort
 f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31  hex/android/local-tinyasr/assets/silero_vad.onnx
 56637eb7785bbe79e38f97dc445ff47773f4f24ae1aa18bf379d1aec177962d5  hex/android/local-tinyasr/include/tinyasr.h
-1f43a5a49c557939dece50e280644b88fc1a577c5045685db94b7f8933a4c896  hex/android/local-tinyasr/jniLibs/arm64-v8a/libhexlid.so
+44ad066b2c59a64efd7265b948d30bb55c40a5922bf7dae8cc99f5e0e7e5815d  hex/android/local-tinyasr/jniLibs/arm64-v8a/libhexlid.so
 a9bca511a08120e8ec04278f1c1cf2610422765f56d25a783b8dace7084e5b9d  hex/android/local-tinyasr/lib/arm64-v8a/libtinyasr.a
 971fd7fdc5d25a9177e1ef0c8b679f31751513c2a03b05d27d5bfd47bc8fcf84  hex/resources/audio/sounds/analog/cancel.wav
 1be8e08c6028ee891a3b7399fd3473476b5d22e5855872216ad56738bb80402d  hex/resources/audio/sounds/analog/done.wav
@@ -75,3 +75,4 @@ a1c22d458f4eb363490dda1533ddc80d2f9167812ed5e6b118d28365286e50de  hex/resources/
 f3bb265aa2da97a8580e70e31a44ff8985d2b70c1667253e18197b6bc8ef112e  hex/resources/audio/sounds/wood/error.wav
 e8fb818d582a8b715f903acada8703d79996240a2e665da3caf4f77c9425df0d  hex/resources/audio/sounds/wood/start.wav
 e6ddf2607734820e05996fa665b8aa07ba5261f987745259b144a113dc9b4fd8  hex/resources/audio/sounds/wood/stop.wav
+8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133  hex/android/local-tinyasr/assets/hi-mr-ur.tzf

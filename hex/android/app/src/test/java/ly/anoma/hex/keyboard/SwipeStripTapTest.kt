@@ -99,7 +99,15 @@ class SwipeStripTapTest {
         assertEquals("call Ana today.", mergeTranscript("call Anna", "call Ana", "Call Anna today."))
         assertEquals("go home", mergeTranscript("go now", "go now", "go home"))
         assertEquals("call Ana", mergeTranscript("call Anna", "call Ana", "cancel it"))
+        val divergent = mergeTranscriptResult("call Anna", "call Ana", "cancel it")
+        assertEquals("call Ana", divergent.text)
+        assertEquals("cancel it", divergent.conflict)
         assertEquals("", mergeTranscript("stop", "", "Stop."))
+        val deleted = mergeTranscriptResult("stop", "", "Stop.")
+        assertEquals("", deleted.text)
+        assertEquals("Stop.", deleted.conflict)
+        assertEquals("call Ana today", mergeTranscriptResult("call Anna", "call Ana", "call Anna today").text)
+        assertEquals(null, mergeTranscriptResult("call Anna", "call Ana", "call Anna today").conflict)
     }
 
     @Test fun overlappingPressSuppressesOnlyTheOldRelease() {

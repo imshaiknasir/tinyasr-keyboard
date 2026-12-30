@@ -13,6 +13,7 @@ LID = {'assets/lid.ort', 'assets/licenses/lid-notices.txt', 'jniLibs/arm64-v8a/l
 LOCK = Path(__file__).with_name('inputs.sha256')
 # TelegramMessenger/TinyASR 7a22af6ecb5b28aab96afb92be6b528b079a4d7d LFS objects.
 MODELS = {
+    'assets/hi-mr-ur.tzf': ('hi-mr-ur.tzf.gz', 'e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed'),
     'assets/en.tzf': ('en-es-it-pt.tzf.gz', '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20'),
     'assets/silero_vad.onnx': ('silero_vad.onnx.gz', '4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13'),
 }
@@ -39,12 +40,12 @@ def plan(args):
                 or path.as_posix() != name or len(sha) != 64):
             raise ValueError('Invalid input lock entry')
         pins[path] = sha
-    if len(pins) != 77:
+    if len(pins) != 78:
         raise ValueError('Incomplete input lock')
     kit = args.kit or ROOT / KIT
     if bool(args.runtime) != bool(args.models) or (args.kit and args.runtime):
         raise ValueError('Use either --kit or the pair --runtime and --models')
-    if args.typing_only and (args.kit or args.runtime or (ROOT / KIT).exists()):
+    if args.typing_only and (args.hindi_gzip or args.kit or args.runtime or (ROOT / KIT).exists()):
         raise ValueError('--typing-only requires an absent local-tinyasr directory')
     lid = not args.typing_only and any((base / f).exists() for base in (kit, ROOT / KIT) for f in LID)
     pending, errors = [], []
@@ -57,7 +58,12 @@ def plan(args):
             if args.typing_only or (not lid and rel.as_posix() in LID):
                 continue
             src = kit / rel
-            if args.runtime and rel.as_posix() in MODELS:
+            if args.hindi_gzip and rel.as_posix() == 'assets/hi-mr-ur.tzf':
+                filename, compressed = MODELS[rel.as_posix()]
+                src = args.hindi_gzip
+                if src.name != filename or not src.is_file() or digest(src) != compressed:
+                    raise ValueError('Missing or incorrect pinned Hindi archive')
+            elif args.runtime and rel.as_posix() in MODELS:
                 filename, compressed = MODELS[rel.as_posix()]
                 src = args.models / filename
             elif args.runtime and rel.as_posix() == 'lib/arm64-v8a/libtinyasr.a':
@@ -94,7 +100,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--hex', type=Path, help='local pinned Hex checkout, containing android/ and resources/')
     parser.add_argument('--runtime', type=Path, help='local dkaraush/tinyasr checkout with compiled ARM64 archive')
-    parser.add_argument('--models', type=Path, help='local directory containing both pinned Telegram gzip files')
+    parser.add_argument('--models', type=Path, help='local directory containing all three pinned Telegram gzip files')
+    parser.add_argument('--hindi-gzip', type=Path, help='verified local hi-mr-ur.tzf.gz to supplement a baseline kit')
     parser.add_argument('--kit', type=Path, help='local speech kit, containing include/, lib/ and assets/')
     parser.add_argument('--typing-only', action='store_true', help='explicitly omit speech support')
     parser.add_argument('--prepare', action='store_true', help='copy verified missing files, never download or overwrite')

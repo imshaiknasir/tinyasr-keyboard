@@ -22,7 +22,9 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     /** The rows' height these keys were built at (Settings › Keyboard › Height, or Labs › Keyboard › Custom height,
      * on this screen). */
     private val size = KeySize.of(resources, ime.feedback.heightShare)
-    private val transcript = VoiceDraft(context, ime::editVoice, ime::discardDraft, ime::insertDraft)
+    private val transcript = VoiceDraft(context, ime.voiceModel, ime::editVoice, ime::discardDraft, ime::draftOwner, ime::insertDraft)
+    val hasManualDraft: Boolean get() { transcript.syncDraft(); return transcript.hasManualDraft }
+    fun syncDraft() = transcript.syncDraft()
     fun preview(value: String) {
         transcript.partial(value)
         strip.voiceEditable(!transcript.editing && value.isNotBlank() && ime.canEditVoice)
@@ -34,10 +36,15 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         strip.voiceEditable(false)
         ime.engine.editDraft(transcript)
     }
-    fun reviewVoice(value: String) {
-        editVoice()
-        transcript.review(value)
-        strip.visibility = GONE
+    fun detachDraft() = transcript.detach()
+    fun showReview(reviews: VoiceReviewController, field: Int, connected: Boolean, shown: Boolean): Boolean {
+        syncDraft()
+        return reviews.show(ime.voiceModel, field, connected, ime.engine.secure, shown, ime.engine, transcript) {
+            cancelGestures()
+            strip.voiceEditable(false)
+            transcript.render()
+            if (transcript.ready) strip.visibility = GONE
+        }
     }
     fun clearVoice() {
         cancelGestures()
@@ -78,6 +85,10 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         addView(menu, LayoutParams(-1, keys.menuHeight))
         status(SpeechPhase.Idle, if (compact) ime.feedback.hardwareShortcut.hint(context)
             else context.getString(R.string.keyboard_hint_hold))
+        if (transcript.editing) {
+            strip.voiceEditable(false)
+            if (transcript.ready) strip.visibility = GONE
+        }
     }
 
     /** Whether these keys are still the size Settings asks for: a new height needs a new view. */

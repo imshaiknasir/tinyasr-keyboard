@@ -133,7 +133,7 @@ internal class VoiceBarView(context: Context, private val tap: () -> Unit, priva
     }
 
     fun preview(partial: String) {
-        transcript.text = partial.takeLast(72)
+        transcript.text = previewTail(partial)
         transcript.visibility = if (!voiceBarShowsPartial(partial) || phase != SpeechPhase.Listening) GONE else VISIBLE
     }
 

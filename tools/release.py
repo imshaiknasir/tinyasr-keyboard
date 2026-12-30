@@ -43,7 +43,8 @@ def prepare(folder):
             target = kit / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.read(path.replace('jniLibs/', 'lib/')))
-    subprocess.run([sys.executable, 'tools/inputs.py', '--prepare', '--hex', 'upstream', '--kit', kit], check=True)
+    subprocess.run([sys.executable, 'tools/inputs.py', '--prepare', '--hex', 'upstream', '--kit', kit,
+                    '--hindi-gzip', folder / 'hi-mr-ur.tzf.gz'], check=True)
 
 
 def package(folder, sha, version):
@@ -69,9 +70,9 @@ def package(folder, sha, version):
 
 {bullets}
 
-Install **app-debug.apk** or tap **Update** in Hex+ 0.2.5 or newer. Android asks for confirmation. Typing and speech stay local. Update checks contact GitHub.
+Hex Hinglish uses offline dictation. It has a separate package identity from Hex+.
 
-Package `ly.anoma.hex.local` • SHA-256 `{checksum}`
+Package `io.github.imshaiknasir.hexplus` • SHA-256 `{checksum}`
 
 [App source and instructions]({REPO}/tree/{sha}) · [Pinned inputs]({REPO}/blob/{sha}/tools/inputs.sha256) · **{name}.zip** contains detector build scripts and notices instructions.
 

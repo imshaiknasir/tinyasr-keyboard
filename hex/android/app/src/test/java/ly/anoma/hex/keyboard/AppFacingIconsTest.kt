@@ -90,7 +90,7 @@ class AppFacingIconsTest {
     @Test fun launcherIdentityPermissionsAndWaveformStay() {
         val manifest = File(main, "AndroidManifest.xml").readText()
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("applicationId = \"ly.anoma.hex.local\""))
+        assertTrue(gradle.contains("applicationId = \"io.github.imshaiknasir.hexplus\""))
         assertTrue(gradle.contains("drawable-nodpi/ic_hex_plus.png"))
         assertTrue(gradle.contains("addGeneratedSourceDirectory(background, GenerateLauncherBackground::output)"))
         assertTrue(gradle.contains("mipmap-xxxhdpi/ic_launcher.png"))
@@ -104,8 +104,11 @@ class AppFacingIconsTest {
         assertTrue(manifest.contains("android.permission.RECORD_AUDIO"))
         assertTrue(manifest.contains("android.permission.VIBRATE"))
         assertTrue(manifest.contains("android.permission.MODIFY_AUDIO_SETTINGS"))
-        assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"))
-        assertTrue(manifest.contains("android.permission.INTERNET\" />"))
+        for (permission in listOf("INTERNET","REQUEST_INSTALL_PACKAGES","ACCESS_NETWORK_STATE")) {
+            val entries = manifest.lineSequence().filter { it.contains("android.permission.$permission\"") }.toList()
+            assertEquals(permission, 1, entries.size)
+            assertTrue(permission, entries.single().contains("tools:node=\"remove\""))
+        }
         val launcher = File(main, "res/mipmap-anydpi-v26/ic_launcher.xml").readText()
         assertTrue(launcher.contains("@drawable/ic_launcher_foreground"))
         assertTrue(launcher.contains("@drawable/ic_launcher_background"))

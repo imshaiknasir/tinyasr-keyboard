@@ -37,7 +37,7 @@ internal class DictationStream(
     fun push(audio: ShortArray, voiced: Boolean): String? {
         partial = null
         if (gate != null) gate.push(audio, voiced) else send(options.spoken.code, audio)
-        return partial
+        return partial?.let { HinglishRomanizer.display(it, options) }
     }
     fun finish(): String? {
         gate?.finish()

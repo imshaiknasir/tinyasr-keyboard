@@ -12,7 +12,7 @@ internal object TinyAsr {
     @Volatile private var ready: Boolean? = null
     @Volatile private var cancelled = -1L
     fun available(context: Context): Boolean = ready ?: (loaded && present(context.assets)).also { ready = it }
-    val languages = setOf("en", "es", "it", "pt")
+    val languages = setOf("en", "es", "it", "pt", "hi")
 
     fun open(context: Context, options: SpeechOptions): Stream {
         require(available(context) && options.spoken.code in languages && !options.translate && options.candidates.isEmpty())
